@@ -603,9 +603,9 @@
 <a href="#contenido-principal" class="visually-hidden-focusable position-fixed top-0 start-0 m-2 px-3 py-2 btn btn-primary-ap" style="z-index: 2000;">Saltar al contenido principal</a>
 {% block navbar %}
     <header class="app-nav">
-        <div class="{% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios' %}px-3{% else %}wrap{% endif %} app-nav-inner">
+        <div class="{% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios,informe_gestion' %}px-3{% else %}wrap{% endif %} app-nav-inner">
             <div class="app-nav-left">
-                {% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios' %}
+                {% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios,informe_gestion' %}
                 <button type="button" class="yt-toggle-btn" id="yt-toggle-btn" aria-label="Alternar menú lateral" title="Mostrar u ocultar menú">
                     <i class="bi bi-list" aria-hidden="true"></i>
                 </button>
@@ -614,7 +614,7 @@
                     <img src="{% static 'Icono.png' %}" alt="AquaPlants">
                 </a>
                 <nav class="app-nav-links" aria-label="Navegación principal">
-                    <a href="{% url 'inicio_dashboard' %}" class="app-nav-link {% if request.resolver_match.url_name != 'lista_alertas' and 'usuario' not in request.resolver_match.url_name %}active{% endif %}" {% if request.resolver_match.url_name != 'lista_alertas' and 'usuario' not in request.resolver_match.url_name %}aria-current="page"{% endif %}>
+                    <a href="{% url 'inicio_dashboard' %}" class="app-nav-link {% if request.resolver_match.url_name != 'lista_alertas' and request.resolver_match.url_name != 'informe_gestion' and 'usuario' not in request.resolver_match.url_name %}active{% endif %}" {% if request.resolver_match.url_name != 'lista_alertas' and request.resolver_match.url_name != 'informe_gestion' and 'usuario' not in request.resolver_match.url_name %}aria-current="page"{% endif %}>
                         <i class="bi bi-grid me-1" aria-hidden="true"></i>Monitor
                     </a>
                     <a href="{% url 'lista_alertas' %}" class="app-nav-link {% if request.resolver_match.url_name == 'lista_alertas' %}active{% endif %}" {% if request.resolver_match.url_name == 'lista_alertas' %}aria-current="page"{% endif %}>
@@ -622,6 +622,9 @@
                         {% if global_num_alertas > 0 %}
                         <span class="count-badge">{{ global_num_alertas }}</span>
                         {% endif %}
+                    </a>
+                    <a href="{% url 'informe_gestion' %}" class="app-nav-link {% if request.resolver_match.url_name == 'informe_gestion' %}active{% endif %}" {% if request.resolver_match.url_name == 'informe_gestion' %}aria-current="page"{% endif %}>
+                        <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>Informe
                     </a>
                     {% if request.user.is_superuser or perms.auth.view_user %}
                     <a href="{% url 'lista_usuarios' %}" class="app-nav-link {% if 'usuario' in request.resolver_match.url_name %}active{% endif %}" {% if 'usuario' in request.resolver_match.url_name %}aria-current="page"{% endif %}>
@@ -644,15 +647,15 @@
 {% endblock %}
 
 {% block main %}
-    <div {% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios' %}class="yt-shell" id="yt-shell"{% endif %}>
+    <div {% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios,informe_gestion' %}class="yt-shell" id="yt-shell"{% endif %}>
         {% if instalacion %}
             {% include "dashboard/_instalacion_nav.html" %}
         {% elif request.resolver_match.url_name == 'inicio_dashboard' %}
             {% include "dashboard/_monitor_sidebar.html" %}
-        {% elif request.resolver_match.url_name in 'lista_alertas,lista_usuarios' %}
+        {% elif request.resolver_match.url_name in 'lista_alertas,lista_usuarios,informe_gestion' %}
             {% include "dashboard/_global_sidebar.html" %}
         {% endif %}
-        <main id="contenido-principal" tabindex="-1" class="{% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios' %}yt-main{% else %}wrap app-main{% endif %} {% block main_class %}{% endblock %}">
+        <main id="contenido-principal" tabindex="-1" class="{% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios,informe_gestion' %}yt-main{% else %}wrap app-main{% endif %} {% block main_class %}{% endblock %}">
             {% if messages %}
                 {% for message in messages %}
                 <div class="ap-alert ap-alert-{{ message.tags|default:'success' }}" role="alert">
@@ -667,7 +670,7 @@
 {% endblock %}
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    {% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios' %}
+    {% if instalacion or request.resolver_match.url_name in 'inicio_dashboard,lista_alertas,lista_usuarios,informe_gestion' %}
     <script>
         (function () {
             const shell = document.getElementById('yt-shell');

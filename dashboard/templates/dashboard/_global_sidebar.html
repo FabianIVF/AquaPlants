@@ -14,6 +14,14 @@
         <div class="yt-tower-meta yt-text">
             {{ total_usuarios }} cuenta(s) &middot; {{ num_activos }} activa(s)
         </div>
+        {% elif request.resolver_match.url_name == 'informe_gestion' %}
+        <div class="yt-tower-title" title="Informe de Gestión">
+            <i class="bi bi-file-earmark-bar-graph t-accent flex-shrink-0"></i>
+            <span class="yt-text fw-semibold">Informe de gestión</span>
+        </div>
+        <div class="yt-tower-meta yt-text">
+            {{ kpis.total_torres }} torre(s) &middot; {{ periodo_label }}
+        </div>
         {% else %}
         <div class="yt-tower-title" title="Centro de Alertas">
             <i class="bi bi-bell t-accent flex-shrink-0"></i>
@@ -128,6 +136,44 @@
         >
             <i class="bi bi-check2-all"></i>
             <span class="yt-text">Resueltas</span>
+        </a>
+    </div>
+    {% elif request.resolver_match.url_name == 'informe_gestion' %}
+    <!-- Atajos de período y exportación del informe -->
+    <div class="yt-section">
+        <div class="yt-section-lbl yt-text">
+            <span>Período del reporte</span>
+        </div>
+
+        {% for val, lbl in periodos_opciones %}
+        <a
+            href="{% url 'informe_gestion' %}?periodo={{ val }}{% if filtro_inv %}&invernadero={{ filtro_inv }}{% endif %}{% if filtro_inst %}&instalacion={{ filtro_inst }}{% endif %}"
+            class="yt-item {% if periodo == val %}active{% endif %}"
+            title="{{ lbl }}"
+        >
+            <i class="bi bi-calendar-range"></i>
+            <span class="yt-text">{{ lbl }}</span>
+        </a>
+        {% endfor %}
+    </div>
+
+    <hr class="yt-divider">
+
+    <div class="yt-section">
+        <div class="yt-section-lbl yt-text">
+            <span>Exportación</span>
+        </div>
+        <a
+            href="{% url 'exportar_informe_csv' %}?periodo={{ periodo }}&invernadero={{ filtro_inv }}&instalacion={{ filtro_inst }}"
+            class="yt-item yt-action"
+            title="Descargar CSV"
+        >
+            <i class="bi bi-file-earmark-spreadsheet"></i>
+            <span class="yt-text">Descargar CSV</span>
+        </a>
+        <a href="{% url 'lista_alertas' %}" class="yt-item" title="Centro de alertas">
+            <i class="bi bi-bell"></i>
+            <span class="yt-text">Ir a Alertas</span>
         </a>
     </div>
     {% else %}

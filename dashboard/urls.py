@@ -53,4 +53,8 @@ urlpatterns = [
     # API Live e Historial
     path('instalacion/<str:instalacion_id>/live/', views.api_telemetria_live, name='api_telemetria_live'),
     path('instalacion/<str:instalacion_id>/historial/', views.historial_instalacion, name='historial_instalacion'),
+
+    # Informe de Gestión Integrado
+    path('informe-gestion/', views.informe_gestion, name='informe_gestion'),
+    path('informe-gestion/exportar-csv/', views.exportar_informe_csv, name='exportar_informe_csv'),
 ]

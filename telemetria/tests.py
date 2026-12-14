@@ -1031,3 +1031,83 @@ class SimuladorAdaptativoTestCase(APITestCase):
         sim.forzar_resync = False
         sim.enviar(sim.sensores[0])
         self.assertTrue(sim.forzar_resync)
+
+
+class InformeGestionYSeguridadFinalTestCase(APITestCase):
+    """
+    Verifica el módulo de Informe de Gestión integrado (HTML, filtros, CSV y RBAC)
+    y el aislamiento por instalaciones asignadas en la API REST y logout CSRF.
+    """
+    def setUp(self):
+        call_command('setup_roles', stdout=StringIO())
+        self.inv = Invernadero.objects.create(nombre='Invernadero Reporte', sector='Norte')
+        self.inst_a = Instalacion.objects.create(invernadero=self.inv, nombre='Torre Reporte A', ubicacion='F1')
+        self.inst_b = Instalacion.objects.create(invernadero=self.inv, nombre='Torre Ajena B', ubicacion='F2')
+
+        self.sensor_a = Sensor.objects.create(
+            instalacion=self.inst_a, tipo='ph', modelo_hardware='Sonda A', activo=True
+        )
+        self.sensor_b = Sensor.objects.create(
+            instalacion=self.inst_b, tipo='ph', modelo_hardware='Sonda B', activo=True
+        )
+        med_a = Medicion.objects.create(sensor=self.sensor_a, valor=7.80, estado_conexion=True)
+        Medicion.objects.create(sensor=self.sensor_b, valor=6.10, estado_conexion=True)
+        regla_a = ReglaAlerta.objects.create(sensor=self.sensor_a, limite_minimo=5.5, limite_maximo=6.8, activa=True)
+        AlertaGenerada.objects.create(
+            regla=regla_a, medicion=med_a, mensaje='¡ALERTA ROJA! pH ALTO: 7.80 pH', leida=False
+        )
+
+        self.admin = User.objects.create_user(username='admin_inf', password='Pass1234!')
+        self.admin.groups.add(Group.objects.get(name='Administrador'))
+
+        self.encargado = User.objects.create_user(username='enc_inf', password='Pass1234!')
+        self.encargado.groups.add(Group.objects.get(name='Encargado de cultivo'))
+        self.inst_a.encargados.add(self.encargado)
+
+    def test_informe_gestion_renderiza_kpis_y_filtra_por_rbac(self):
+        """Encargado ve solo su torre autorizada y recibe 403 si solicita una instalación ajena."""
+        self.client.login(username='enc_inf', password='Pass1234!')
+        resp = self.client.get('/dashboard/informe-gestion/?periodo=7d')
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Torre Reporte A')
+        self.assertNotContains(resp, 'Torre Ajena B')
+        self.assertEqual(resp.context['kpis']['total_torres'], 1)
+        self.assertEqual(resp.context['kpis']['total_alertas'], 1)
+
+        resp_ajena = self.client.get(f'/dashboard/informe-gestion/?instalacion={self.inst_b.pk}')
+        self.assertEqual(resp_ajena.status_code, 403)
+
+    def test_exportar_informe_csv_descarga_datos_autorizados(self):
+        """La exportación CSV entrega UTF-8 con los datos de torres autorizadas."""
+        self.client.login(username='admin_inf', password='Pass1234!')
+        resp = self.client.get('/dashboard/informe-gestion/exportar-csv/?periodo=30d')
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('text/csv', resp['Content-Type'])
+        contenido = resp.content.decode('utf-8-sig')
+        self.assertIn('Torre Reporte A', contenido)
+        self.assertIn('Torre Ajena B', contenido)
+
+    def test_api_rest_aisla_instalaciones_y_mediciones_para_encargado(self):
+        """Encargado autenticado solo lista instalaciones y mediciones asignadas en /api/."""
+        self.client.force_authenticate(user=self.encargado)
+        resp_inst = self.client.get('/api/instalaciones/')
+        self.assertEqual(resp_inst.status_code, status.HTTP_200_OK)
+        nombres = [item['nombre'] for item in resp_inst.data]
+        self.assertEqual(nombres, ['Torre Reporte A'])
+
+        resp_med = self.client.get('/api/mediciones/')
+        self.assertEqual(resp_med.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp_med.data), 1)
+        self.assertEqual(resp_med.data[0]['id_sistema'], str(self.inst_a.pk))
+
+    def test_logout_requiere_post(self):
+        """GET a /logout/ no cierra la sesión (mitigación CSRF); POST sí cierra sesión."""
+        self.client.login(username='enc_inf', password='Pass1234!')
+        resp_get = self.client.get('/logout/')
+        self.assertEqual(resp_get.status_code, 302)
+        # Sesión sigue activa tras GET
+        self.assertEqual(self.client.get('/dashboard/informe-gestion/').status_code, 200)
+
+        resp_post = self.client.post('/logout/')
+        self.assertEqual(resp_post.status_code, 302)
+        self.assertEqual(self.client.get('/dashboard/informe-gestion/').status_code, 302)

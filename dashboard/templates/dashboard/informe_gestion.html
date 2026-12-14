@@ -1,0 +1,483 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}Informe de Gestión — AquaPlants{% endblock %}
+
+{% block main_class %}cockpit-main{% endblock %}
+
+{% block extra_head %}
+<style>
+    .report-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.7rem;
+        margin-bottom: 0.9rem;
+    }
+    .report-kpi-card {
+        background: var(--ap-surface);
+        border: 1px solid var(--ap-border);
+        border-radius: var(--ap-radius);
+        padding: 0.75rem 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+    .report-kpi-lbl {
+        font-size: 0.68rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--ap-muted);
+    }
+    .report-kpi-val {
+        font-size: 1.35rem;
+        font-weight: 600;
+        line-height: 1.15;
+    }
+    .report-kpi-sub {
+        font-size: 0.74rem;
+        color: var(--ap-muted);
+    }
+    .report-charts-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
+        margin-bottom: 0.9rem;
+    }
+    .report-chart-box {
+        height: 225px;
+        position: relative;
+    }
+    .report-header-meta {
+        display: none;
+    }
+
+    @media (max-width: 1199.98px) {
+        .report-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 991.98px) {
+        .report-charts-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 575.98px) {
+        .report-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* Estilos limpios al imprimir o guardar como PDF desde el navegador */
+    @media print {
+        body {
+            background: #ffffff !important;
+            color: #111827 !important;
+            font-size: 11pt;
+        }
+        .app-nav, .yt-sidebar, .yt-backdrop, .cockpit-controls, .no-print, .cockpit-crumb {
+            display: none !important;
+        }
+        .yt-shell { display: block !important; }
+        .yt-main { padding: 0 !important; margin: 0 !important; width: 100% !important; }
+        .report-header-meta {
+            display: block !important;
+            border-bottom: 2px solid #059669;
+            padding-bottom: 0.6rem;
+            margin-bottom: 1rem;
+        }
+        .panel, .report-kpi-card, .cockpit-bar {
+            background: #ffffff !important;
+            color: #111827 !important;
+            border: 1px solid #cbd5e1 !important;
+            box-shadow: none !important;
+            break-inside: avoid;
+        }
+        .t-muted, .report-kpi-lbl, .report-kpi-sub, .cockpit-kpi-lbl {
+            color: #475569 !important;
+        }
+        .tbl th, .tbl td {
+            color: #111827 !important;
+            border-color: #cbd5e1 !important;
+        }
+        .status { border: 1px solid #94a3b8 !important; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+    <nav class="cockpit-crumb" aria-label="Ruta actual">
+        <a href="{% url 'inicio_dashboard' %}">Monitor</a>
+        <span class="sep">/</span>
+        <span class="current">Informe de gestión</span>
+    </nav>
+
+    <!-- Cabecera formal visible al imprimir / exportar PDF -->
+    <div class="report-header-meta">
+        <h1 style="margin:0;font-size:1.45rem;">AquaPlants — Informe de Gestión Operativa</h1>
+        <p style="margin:0.2rem 0 0;font-size:0.85rem;color:#475569;">
+            Período: <strong>{{ periodo_label }}</strong> &middot;
+            Generado el {{ generado_en|date:"d/m/Y H:i:s" }} &middot;
+            Usuario: <strong>{{ usuario.username }}</strong>
+        </p>
+    </div>
+
+    <!-- Barra Cockpit con filtros y exportación -->
+    <div class="cockpit-bar">
+        <div class="cockpit-kpis">
+            <div class="cockpit-kpi">
+                <span class="cockpit-kpi-lbl">Informe de Gestión</span>
+                <span class="tag">{{ periodo_label }}</span>
+            </div>
+            <span class="cockpit-sep"></span>
+            <div class="cockpit-kpi">
+                <span class="cockpit-kpi-lbl">Emitido</span>
+                <strong class="num">{{ generado_en|date:"d/m/Y H:i" }}</strong>
+            </div>
+        </div>
+
+        <div class="cockpit-controls">
+            <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+                <select name="periodo" class="form-select form-select-sm" style="width:auto;" aria-label="Período del informe" onchange="this.form.submit()">
+                    {% for val, lbl in periodos_opciones %}
+                    <option value="{{ val }}" {% if periodo == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+                <select name="invernadero" class="form-select form-select-sm" style="width:auto;" aria-label="Filtrar por invernadero" onchange="this.form.submit()">
+                    <option value="">Todos los invernaderos</option>
+                    {% for inv in invernaderos_disponibles %}
+                    <option value="{{ inv.pk }}" {% if filtro_inv == inv.pk|stringformat:'s' %}selected{% endif %}>{{ inv.nombre }}</option>
+                    {% endfor %}
+                    <option value="sin_asignar" {% if filtro_inv == 'sin_asignar' %}selected{% endif %}>Torres independientes</option>
+                </select>
+                <select name="instalacion" class="form-select form-select-sm" style="width:auto;" aria-label="Filtrar por torre" onchange="this.form.submit()">
+                    <option value="">Todas las torres</option>
+                    {% for inst in instalaciones_disponibles %}
+                    <option value="{{ inst.pk }}" {% if filtro_inst == inst.pk|stringformat:'s' %}selected{% endif %}>{{ inst.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+
+            <a
+                href="{% url 'exportar_informe_csv' %}?periodo={{ periodo }}&invernadero={{ filtro_inv }}&instalacion={{ filtro_inst }}"
+                class="btn btn-ghost btn-sm"
+                title="Descargar resumen en CSV"
+            >
+                <i class="bi bi-file-earmark-spreadsheet"></i>Exportar CSV
+            </a>
+            <button type="button" class="btn btn-primary-ap btn-sm" onclick="window.print()" title="Imprimir o guardar como PDF">
+                <i class="bi bi-printer"></i>Imprimir / PDF
+            </button>
+        </div>
+    </div>
+
+    <!-- Tarjetas de KPIs Ejecutivos -->
+    <section class="report-kpi-grid" aria-label="Indicadores ejecutivos">
+        <div class="report-kpi-card">
+            <span class="report-kpi-lbl">Torres / Invernaderos</span>
+            <strong class="report-kpi-val num">{{ kpis.total_torres }} <span class="t-muted" style="font-size:0.9rem;">/ {{ kpis.total_invernaderos }}</span></strong>
+            <span class="report-kpi-sub num">{{ kpis.torres_activas }} torre(s) activa(s)</span>
+        </div>
+        <div class="report-kpi-card">
+            <span class="report-kpi-lbl">Cumplimiento en Rango</span>
+            <strong class="report-kpi-val num {% if kpis.cumplimiento_promedio is not None and kpis.cumplimiento_promedio >= 80 %}t-accent{% endif %}">
+                {% if kpis.cumplimiento_promedio is not None %}{{ kpis.cumplimiento_promedio }}%{% else %}&mdash;{% endif %}
+            </strong>
+            <span class="report-kpi-sub num">{{ kpis.total_sensores }} sensor(es) activo(s)</span>
+        </div>
+        <div class="report-kpi-card">
+            <span class="report-kpi-lbl">Telemetría / Enlace</span>
+            <strong class="report-kpi-val num">{{ kpis.total_mediciones }}</strong>
+            <span class="report-kpi-sub num">
+                {% if kpis.disponibilidad_global is not None %}{{ kpis.disponibilidad_global }}% OK ({{ kpis.total_fallos }} fallo/s){% else %}Sin lecturas en período{% endif %}
+            </span>
+        </div>
+        <div class="report-kpi-card">
+            <span class="report-kpi-lbl">Alertas del Período</span>
+            <strong class="report-kpi-val num {% if kpis.total_pendientes > 0 %}t-danger{% endif %}">{{ kpis.total_alertas }}</strong>
+            <span class="report-kpi-sub num">{{ kpis.total_rojas }} roja(s) &middot; {{ kpis.total_azules }} azul(es)</span>
+        </div>
+        <div class="report-kpi-card">
+            <span class="report-kpi-lbl">Resolución de Alertas</span>
+            <strong class="report-kpi-val num t-accent">{{ kpis.tasa_resolucion }}%</strong>
+            <span class="report-kpi-sub num">{{ kpis.total_leidas }} leída(s) / {{ kpis.total_pendientes }} pendiente(s)</span>
+        </div>
+        <div class="report-kpi-card">
+            <span class="report-kpi-lbl">Cultivos Activos</span>
+            <strong class="report-kpi-val num">{{ kpis.total_plantas }}</strong>
+            <span class="report-kpi-sub num">{{ kpis.plantas_riesgo }} en riesgo &middot; {{ kpis.plantas_cosecha }} prox. cosecha</span>
+        </div>
+    </section>
+
+    <!-- Gráficos ejecutivos del informe -->
+    <section class="report-charts-grid" aria-label="Gráficos del informe de gestión">
+        <div class="panel">
+            <div class="panel-head py-2 px-3">
+                <h2 class="panel-title" style="font-size:0.9rem;">
+                    <i class="bi bi-pie-chart me-1 t-accent" aria-hidden="true"></i>Estado de salud de torres monitoreadas
+                </h2>
+                <span class="t-muted" style="font-size:0.74rem;">Distribución actual</span>
+            </div>
+            <div class="panel-body p-3">
+                <div class="report-chart-box">
+                    <canvas id="chartEstadoTorres"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head py-2 px-3">
+                <h2 class="panel-title" style="font-size:0.9rem;">
+                    <i class="bi bi-bar-chart me-1 t-accent" aria-hidden="true"></i>Incidencias y alertas ({{ periodo_label }})
+                </h2>
+                <span class="t-muted" style="font-size:0.74rem;">Por severidad y gestión</span>
+            </div>
+            <div class="panel-body p-3">
+                <div class="report-chart-box">
+                    <canvas id="chartAlertasResumen"></canvas>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tabla 1: Resumen Ejecutivo por Torre / Instalación -->
+    <section class="panel mb-3" aria-label="Resumen por torre">
+        <div class="panel-head py-2 px-3">
+            <h2 class="panel-title" style="font-size:0.94rem;">
+                <i class="bi bi-hdd-stack me-1 t-accent" aria-hidden="true"></i>Rendimiento por torre e invernadero
+            </h2>
+            <span class="tag num">{{ filas_torres|length }} torre(s)</span>
+        </div>
+        <div class="table-responsive">
+            <table class="tbl tbl-mobile">
+                <thead>
+                    <tr>
+                        <th>Torre</th>
+                        <th>Invernadero</th>
+                        <th>Salud</th>
+                        <th>En rango</th>
+                        <th>Sensores</th>
+                        <th>Plantas</th>
+                        <th>Mediciones</th>
+                        <th>Disponibilidad</th>
+                        <th>Alertas</th>
+                        <th class="no-print">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas_torres %}
+                    <tr>
+                        <td data-label="Torre">
+                            <strong>{{ fila.instalacion.nombre }}</strong>
+                            <div class="t-muted" style="font-size:0.73rem;">{{ fila.instalacion.ubicacion }}</div>
+                        </td>
+                        <td data-label="Invernadero">
+                            {% if fila.instalacion.invernadero %}{{ fila.instalacion.invernadero.nombre }}{% else %}<span class="t-muted">Independiente</span>{% endif %}
+                        </td>
+                        <td data-label="Salud">
+                            <span class="status {{ fila.resumen.estado_css }}">{{ fila.resumen.estado_label }}</span>
+                        </td>
+                        <td data-label="En rango" class="num">
+                            {% if fila.resumen.porcentaje_en_rango is not None %}{{ fila.resumen.porcentaje_en_rango }}%{% else %}&mdash;{% endif %}
+                        </td>
+                        <td data-label="Sensores" class="num">{{ fila.num_sensores }}</td>
+                        <td data-label="Plantas" class="num">{{ fila.num_plantas }}</td>
+                        <td data-label="Mediciones" class="num">{{ fila.mediciones }}</td>
+                        <td data-label="Disponibilidad" class="num">
+                            {% if fila.disponibilidad is not None %}{{ fila.disponibilidad }}%{% else %}&mdash;{% endif %}
+                        </td>
+                        <td data-label="Alertas" class="num">
+                            {{ fila.alertas_total }}
+                            {% if fila.alertas_pendientes > 0 %}
+                            <span class="status status-err" style="padding:0.12rem 0.4rem;font-size:0.65rem;">{{ fila.alertas_pendientes }} pend.</span>
+                            {% endif %}
+                        </td>
+                        <td class="td-actions no-print">
+                            <a href="{% url 'detalle_instalacion' fila.instalacion.pk %}" class="btn btn-ghost btn-sm">
+                                <i class="bi bi-activity"></i>Ver panel
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="empty t-muted">No hay torres dentro del alcance seleccionado.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Grilla inferior: Seguimiento de Cultivos + Alertas y Recomendaciones -->
+    <div class="cockpit-grid">
+        <section class="panel" aria-label="Seguimiento agronómico de plantas">
+            <div class="panel-head py-2 px-3">
+                <h2 class="panel-title" style="font-size:0.94rem;">
+                    <i class="bi bi-flower1 me-1 t-accent" aria-hidden="true"></i>Estado de cultivos y cosechas
+                </h2>
+                <span class="tag num">{{ fichas_plantas|length }} planta(s)</span>
+            </div>
+            <div class="table-responsive">
+                <table class="tbl tbl-mobile">
+                    <thead>
+                        <tr>
+                            <th>Código / Especie</th>
+                            <th>Torre</th>
+                            <th>Etapa</th>
+                            <th>Avance</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in fichas_plantas|slice:":15" %}
+                        <tr>
+                            <td data-label="Planta">
+                                <strong>{{ f.planta.codigo }}</strong>
+                                <div class="t-muted" style="font-size:0.73rem;">{{ f.planta.especie_nombre }}</div>
+                            </td>
+                            <td data-label="Torre">{{ f.instalacion.nombre }}</td>
+                            <td data-label="Etapa">{{ f.planta.get_etapa_display }}</td>
+                            <td data-label="Avance" class="num">
+                                {{ f.planta.progreso_cosecha }}%
+                                <div class="t-muted" style="font-size:0.72rem;">
+                                    {% if f.planta.lista_para_cosechar %}Lista para cosecha{% else %}{{ f.planta.dias_para_cosecha }}d rest.{% endif %}
+                                </div>
+                            </td>
+                            <td data-label="Estado">
+                                <span class="status {{ f.resumen.estado_css }}">{{ f.resumen.estado_label }}</span>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="empty t-muted">Sin plantas activas registradas en este filtro.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel" aria-label="Recomendaciones e incidencias recientes">
+            <div class="panel-head py-2 px-3">
+                <h2 class="panel-title" style="font-size:0.94rem;">
+                    <i class="bi bi-clipboard2-pulse me-1 t-accent" aria-hidden="true"></i>Recomendaciones y alertas recientes
+                </h2>
+            </div>
+            <div class="panel-body p-3">
+                <h3 style="font-size:0.8rem;text-transform:uppercase;letter-spacing:0.05em;" class="t-muted mb-2">
+                    Acciones sugeridas para operación
+                </h3>
+                {% if recomendaciones_exec %}
+                <ul class="rec-list mb-3">
+                    {% for rec in recomendaciones_exec %}
+                    <li>
+                        <strong>{{ rec.origen }}:</strong> {{ rec.texto }}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="t-muted mb-3" style="font-size:0.84rem;">
+                    Todas las variables monitoreadas dentro del filtro operan en rangos nominales o sin desviaciones activas.
+                </p>
+                {% endif %}
+
+                <h3 style="font-size:0.8rem;text-transform:uppercase;letter-spacing:0.05em;" class="t-muted mb-2">
+                    Últimas incidencias del período
+                </h3>
+                <div class="table-responsive">
+                    <table class="tbl tbl-mobile">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Torre</th>
+                                <th>Detalle</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in alertas_recientes|slice:":10" %}
+                            <tr>
+                                <td data-label="Fecha" class="num">{{ a.fecha_generacion|date:"d/m H:i" }}</td>
+                                <td data-label="Torre">{{ a.regla.sensor.instalacion.nombre }}</td>
+                                <td data-label="Detalle" class="td-full">{{ a.mensaje }}</td>
+                                <td data-label="Estado">
+                                    {% if a.leida %}
+                                        <span class="status status-ok">Leída</span>
+                                    {% else %}
+                                        <span class="status status-err">Pendiente</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="empty t-muted">No se registraron alertas en el período seleccionado.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    if (typeof Chart === 'undefined') return;
+    Chart.defaults.color = '#8fb2ba';
+    Chart.defaults.borderColor = '#1e353f';
+
+    const ctxEstado = document.getElementById('chartEstadoTorres');
+    if (ctxEstado) {
+        new Chart(ctxEstado, {
+            type: 'doughnut',
+            data: {
+                labels: ['Óptimas', 'En atención', 'Críticas', 'Sin datos'],
+                datasets: [{
+                    data: [
+                        {{ conteo_estados.optimo|default:0 }},
+                        {{ conteo_estados.atencion|default:0 }},
+                        {{ conteo_estados.critico|default:0 }},
+                        {{ conteo_estados.sin_datos|default:0 }}
+                    ],
+                    backgroundColor: ['#10b981', '#f59e0b', '#f43f5e', '#475569'],
+                    borderColor: '#0e1a20',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12, padding: 14 } }
+                }
+            }
+        });
+    }
+
+    const ctxAlertas = document.getElementById('chartAlertasResumen');
+    if (ctxAlertas) {
+        new Chart(ctxAlertas, {
+            type: 'bar',
+            data: {
+                labels: ['Alertas Rojas', 'Alertas Azules', 'Pendientes', 'Leídas'],
+                datasets: [{
+                    label: 'Cantidad',
+                    data: [
+                        {{ kpis.total_rojas|default:0 }},
+                        {{ kpis.total_azules|default:0 }},
+                        {{ kpis.total_pendientes|default:0 }},
+                        {{ kpis.total_leidas|default:0 }}
+                    ],
+                    backgroundColor: ['#f43f5e', '#0ea5e9', '#f59e0b', '#10b981'],
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0 } }
+                }
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -68,6 +68,11 @@
             {% endif %}
         </a>
 
+        <a href="{% url 'informe_gestion' %}" class="yt-item" title="Informe de gestión">
+            <i class="bi bi-file-earmark-bar-graph"></i>
+            <span class="yt-text">Informe de gestión</span>
+        </a>
+
         {% if request.user.is_superuser or perms.auth.view_user %}
         <a href="{% url 'lista_usuarios' %}" class="yt-item" title="Usuarios y accesos">
             <i class="bi bi-people"></i>

@@ -83,9 +83,9 @@ El presente documento consolida la evolución completa del proyecto desde su dis
 3. **Plantas (`Planta`):** registro por torre con cálculo automático de etapa, días acumulados (descontando `dias_previos` en trasplantes avanzados), fecha estimada de cosecha, sensores propios opcionales o herencia de torre compartida, edición y eliminación.
 4. **Reglas y Centro de Alertas (`ReglaAlerta` / `AlertaGenerada`):** configuración de límites mínimos y máximos validados por dominio físico/químico, auditoría agrupada por torre con filtros por estado/severidad/búsqueda, marcado individual/masivo como leída y eliminación.
 5. **Usuarios y Roles (`User` + `Group`):** administración exclusiva para `Administrador`, asignación de rol (`Administrador`, `Encargado de cultivo`, `Supervisor`) y vinculación granular de torres autorizadas (`instalaciones_asignadas`).
-6. **Informe de Gestión Integrado *(en implementación en Fase 1.2)*:** `[PENDIENTE FASE 1.2 — documentar ruta, KPIs ejecutivos, filtros, visualización imprimible/PDF y exportación CSV directamente desde el software]`.
+6. **Informe de Gestión Integrado (`/dashboard/informe-gestion/`):** módulo ejecutivo nativo dentro del dashboard que calcula en tiempo real KPIs de cumplimiento agronómico (`% en rango`), disponibilidad de enlace IoT (`estado_conexion`), conteo de alertas Rojas/Azules y tasa de resolución, gráficos con **Chart.js** (distribución de salud de torres e incidencias del período), tablas por torre/invernadero y por planta, recomendaciones operativas, filtros por período (`24h`, `7d`, `30d`, `todo`), invernadero o torre, **vista de impresión/PDF** (`@media print`) y **descarga CSV UTF-8** (`/dashboard/informe-gestion/exportar-csv/`), todo bajo estricto aislamiento RBAC por instalaciones asignadas.
 
-> **[ESPACIO PARA CAPTURA 2 — Flujo CRUD en la Nube]:** *Panel en vivo de torre, Centro de Alertas agrupado por torre y Vista de Informe de Gestión generado desde la plataforma.*
+> **[ESPACIO PARA CAPTURA 2 — Flujo CRUD e Informe de Gestión en la Nube]:** *Panel en vivo de torre, Centro de Alertas agrupado por torre y Vista de Informe de Gestión generado directamente desde la plataforma (con KPIs, gráficos Chart.js y botones de PDF/CSV).*
 
 ---
 

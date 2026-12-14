@@ -1,3 +1,6 @@
+import csv
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required, permission_required
@@ -5,7 +8,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -977,3 +980,295 @@ def eliminar_alerta(request, alerta_id):
         alerta.delete()
         messages.success(request, 'Alerta eliminada del registro.')
     return redirect(request.POST.get('next') or 'lista_alertas')
+
+
+# ============================================================
+# INFORME DE GESTIÓN INTEGRADO (Generación, Visualización y CSV)
+# ============================================================
+
+PERIODOS_INFORME = {
+    '24h': ('Últimas 24 horas', timedelta(hours=24)),
+    '7d': ('Últimos 7 días', timedelta(days=7)),
+    '30d': ('Últimos 30 días', timedelta(days=30)),
+    'todo': ('Todo el histórico', None),
+}
+
+
+def _construir_datos_informe(request):
+    """
+    Calcula KPIs ejecutivos, desglose por invernadero/torre/planta e incidencias
+    del período respetando estricto aislamiento RBAC por instalaciones autorizadas.
+    """
+    instalaciones_auth = list(_instalaciones_autorizadas(request.user))
+    auth_ids = {str(i.pk) for i in instalaciones_auth}
+
+    if _es_admin(request.user):
+        invernaderos_auth = list(Invernadero.objects.all().order_by('nombre'))
+    else:
+        inv_ids = {i.invernadero_id for i in instalaciones_auth if i.invernadero_id}
+        invernaderos_auth = list(Invernadero.objects.filter(id__in=inv_ids).order_by('nombre'))
+    inv_auth_ids = {str(inv.pk) for inv in invernaderos_auth}
+
+    periodo = request.GET.get('periodo', '7d')
+    if periodo not in PERIODOS_INFORME:
+        periodo = '7d'
+    periodo_label, delta = PERIODOS_INFORME[periodo]
+    desde = timezone.now() - delta if delta else None
+
+    filtro_inv = request.GET.get('invernadero', '').strip()
+    filtro_inst = request.GET.get('instalacion', '').strip()
+
+    if filtro_inv and filtro_inv != 'sin_asignar' and filtro_inv not in inv_auth_ids:
+        raise PermissionDenied
+    if filtro_inst and filtro_inst not in auth_ids:
+        raise PermissionDenied
+
+    instalaciones = instalaciones_auth
+    if filtro_inv == 'sin_asignar':
+        instalaciones = [i for i in instalaciones if i.invernadero_id is None]
+    elif filtro_inv:
+        instalaciones = [i for i in instalaciones if str(i.invernadero_id) == filtro_inv]
+
+    if filtro_inst:
+        instalaciones = [i for i in instalaciones if str(i.pk) == filtro_inst]
+
+    med_base = Medicion.objects.filter(sensor__instalacion__in=instalaciones)
+    alerta_base = AlertaGenerada.objects.filter(regla__sensor__instalacion__in=instalaciones)
+    if desde:
+        med_base = med_base.filter(timestamp__gte=desde)
+        alerta_base = alerta_base.filter(fecha_generacion__gte=desde)
+
+    med_por_inst = {
+        row['sensor__instalacion_id']: row
+        for row in (
+            med_base.order_by()
+            .values('sensor__instalacion_id')
+            .annotate(
+                total=Count('id'),
+                conectadas=Count('id', filter=Q(estado_conexion=True)),
+                fallos=Count('id', filter=Q(estado_conexion=False)),
+            )
+        )
+    }
+    alertas_por_inst = {
+        row['regla__sensor__instalacion_id']: row
+        for row in (
+            alerta_base.order_by()
+            .values('regla__sensor__instalacion_id')
+            .annotate(
+                total=Count('id'),
+                pendientes=Count('id', filter=Q(leida=False)),
+                leidas=Count('id', filter=Q(leida=True)),
+                rojas=Count('id', filter=Q(mensaje__icontains='ROJA')),
+                azules=Count('id', filter=Q(mensaje__icontains='AZUL')),
+            )
+        )
+    }
+
+    filas_torres = []
+    fichas_plantas = []
+    recomendaciones_exec = []
+    vistos_rec = set()
+    porcentajes_rango = []
+    conteo_estados = {'optimo': 0, 'atencion': 0, 'critico': 0, 'sin_datos': 0}
+
+    total_sensores_activos = 0
+    total_mediciones = 0
+    total_conectadas = 0
+    total_fallos = 0
+    total_alertas = 0
+    total_rojas = 0
+    total_azules = 0
+    total_leidas = 0
+    total_pendientes = 0
+    plantas_riesgo = 0
+    plantas_cosecha = 0
+
+    for inst in instalaciones:
+        sensores_amb = list(inst.sensores.filter(activo=True, planta__isnull=True))
+        sensores_tot = inst.sensores.filter(activo=True).count()
+        total_sensores_activos += sensores_tot
+        resumen = resumen_sensores(sensores_amb)
+        conteo_estados[resumen['estado']] = conteo_estados.get(resumen['estado'], 0) + 1
+        if resumen['porcentaje_en_rango'] is not None:
+            porcentajes_rango.append(resumen['porcentaje_en_rango'])
+
+        for rec in resumen['recomendaciones']:
+            clave = f"{inst.nombre}: {rec}"
+            if clave not in vistos_rec and resumen['estado'] in ('critico', 'atencion'):
+                vistos_rec.add(clave)
+                recomendaciones_exec.append({'origen': inst.nombre, 'estado': resumen['estado'], 'texto': rec})
+
+        m_stats = med_por_inst.get(inst.pk, {})
+        a_stats = alertas_por_inst.get(inst.pk, {})
+
+        m_total = m_stats.get('total', 0)
+        m_ok = m_stats.get('conectadas', 0)
+        m_fail = m_stats.get('fallos', 0)
+        disponibilidad = round((m_ok / m_total) * 100, 1) if m_total else None
+
+        a_total = a_stats.get('total', 0)
+        a_pend = a_stats.get('pendientes', 0)
+        a_leid = a_stats.get('leidas', 0)
+        a_roja = a_stats.get('rojas', 0)
+        a_azul = a_stats.get('azules', 0)
+
+        total_mediciones += m_total
+        total_conectadas += m_ok
+        total_fallos += m_fail
+        total_alertas += a_total
+        total_pendientes += a_pend
+        total_leidas += a_leid
+        total_rojas += a_roja
+        total_azules += a_azul
+
+        plantas_inst = list(inst.plantas.filter(activa=True))
+        for planta in plantas_inst:
+            res_p = resumen_planta(planta)
+            if res_p['estado'] in ('critico', 'atencion'):
+                plantas_riesgo += 1
+            if planta.lista_para_cosechar or res_p.get('pre_cosecha'):
+                plantas_cosecha += 1
+            fichas_plantas.append({
+                'planta': planta,
+                'instalacion': inst,
+                'resumen': res_p,
+            })
+
+        filas_torres.append({
+            'instalacion': inst,
+            'resumen': resumen,
+            'num_sensores': sensores_tot,
+            'num_plantas': len(plantas_inst),
+            'mediciones': m_total,
+            'fallos_conexion': m_fail,
+            'disponibilidad': disponibilidad,
+            'alertas_total': a_total,
+            'alertas_pendientes': a_pend,
+            'alertas_rojas': a_roja,
+            'alertas_azules': a_azul,
+        })
+
+    prioridad = {'critico': 0, 'atencion': 1, 'optimo': 2, 'sin_datos': 3}
+    filas_torres.sort(key=lambda r: (
+        prioridad.get(r['resumen']['estado'], 9),
+        -r['alertas_pendientes'],
+        r['instalacion'].nombre.lower(),
+    ))
+    fichas_plantas.sort(key=lambda f: (
+        prioridad.get(f['resumen']['estado'], 9),
+        f['planta'].dias_para_cosecha,
+        f['planta'].codigo.lower(),
+    ))
+
+    alertas_recientes = list(
+        alerta_base.select_related(
+            'regla__sensor__instalacion',
+            'regla__sensor__planta',
+            'medicion',
+        ).order_by('-fecha_generacion')[:25]
+    )
+
+    cumplimiento_promedio = (
+        round(sum(porcentajes_rango) / len(porcentajes_rango), 1)
+        if porcentajes_rango else None
+    )
+    disponibilidad_global = (
+        round((total_conectadas / total_mediciones) * 100, 1)
+        if total_mediciones else None
+    )
+    tasa_resolucion_alertas = (
+        round((total_leidas / total_alertas) * 100, 1)
+        if total_alertas else 100.0
+    )
+
+    invernaderos_unicos = {i.invernadero_id for i in instalaciones if i.invernadero_id}
+    torres_activas = sum(1 for i in instalaciones if i.activa)
+
+    return {
+        'generado_en': timezone.localtime(timezone.now()),
+        'periodo': periodo,
+        'periodo_label': periodo_label,
+        'periodos_opciones': [(k, v[0]) for k, v in PERIODOS_INFORME.items()],
+        'filtro_inv': filtro_inv,
+        'filtro_inst': filtro_inst,
+        'invernaderos_disponibles': invernaderos_auth,
+        'instalaciones_disponibles': instalaciones_auth,
+        'filas_torres': filas_torres,
+        'fichas_plantas': fichas_plantas,
+        'alertas_recientes': alertas_recientes,
+        'recomendaciones_exec': recomendaciones_exec[:10],
+        'kpis': {
+            'total_invernaderos': len(invernaderos_unicos),
+            'total_torres': len(instalaciones),
+            'torres_activas': torres_activas,
+            'total_sensores': total_sensores_activos,
+            'total_plantas': len(fichas_plantas),
+            'plantas_riesgo': plantas_riesgo,
+            'plantas_cosecha': plantas_cosecha,
+            'total_mediciones': total_mediciones,
+            'total_fallos': total_fallos,
+            'disponibilidad_global': disponibilidad_global,
+            'cumplimiento_promedio': cumplimiento_promedio,
+            'total_alertas': total_alertas,
+            'total_rojas': total_rojas,
+            'total_azules': total_azules,
+            'total_leidas': total_leidas,
+            'total_pendientes': total_pendientes,
+            'tasa_resolucion': tasa_resolucion_alertas,
+        },
+        'conteo_estados': conteo_estados,
+        'usuario': request.user,
+    }
+
+
+@login_required(login_url='login')
+def informe_gestion(request):
+    """Vista ejecutiva del Informe de Gestión generado directamente desde el software."""
+    contexto = _construir_datos_informe(request)
+    return render(request, 'dashboard/informe_gestion.html', contexto)
+
+
+@login_required(login_url='login')
+def exportar_informe_csv(request):
+    """Exporta el resumen del Informe de Gestión filtrado a CSV con BOM UTF-8."""
+    datos = _construir_datos_informe(request)
+    fecha_str = datos['generado_en'].strftime('%Y%m%d_%H%M')
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="AquaPlants_Informe_Gestion_{fecha_str}.csv"'
+    response.write('\ufeff')
+
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['INFORME DE GESTION OPERATIVA - AQUAPLANTS'])
+    writer.writerow(['Generado el', datos['generado_en'].strftime('%d/%m/%Y %H:%M:%S')])
+    writer.writerow(['Generado por', request.user.username])
+    writer.writerow(['Periodo', datos['periodo_label']])
+    writer.writerow([])
+    writer.writerow([
+        'Invernadero', 'Torre / Instalacion', 'Operativa', 'Estado Salud',
+        '% En Rango', 'Sensores Activos', 'Plantas Activas',
+        'Mediciones Periodo', 'Disponibilidad (%)', 'Fallos Enlace',
+        'Alertas Periodo', 'Alertas Rojas', 'Alertas Azules', 'Alertas Sin Leer',
+    ])
+    for fila in datos['filas_torres']:
+        inst = fila['instalacion']
+        inv_nombre = inst.invernadero.nombre if inst.invernadero else 'Independiente'
+        pct = fila['resumen']['porcentaje_en_rango']
+        disp = fila['disponibilidad']
+        writer.writerow([
+            inv_nombre,
+            inst.nombre,
+            'Activa' if inst.activa else 'Inactiva',
+            fila['resumen']['estado_label'],
+            f'{pct}%' if pct is not None else 'Sin datos',
+            fila['num_sensores'],
+            fila['num_plantas'],
+            fila['mediciones'],
+            f'{disp}%' if disp is not None else 'Sin datos',
+            fila['fallos_conexion'],
+            fila['alertas_total'],
+            fila['alertas_rojas'],
+            fila['alertas_azules'],
+            fila['alertas_pendientes'],
+        ])
+    return response
