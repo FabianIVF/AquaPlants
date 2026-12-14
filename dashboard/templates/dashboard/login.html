@@ -53,11 +53,34 @@
         color: #ffffff;
     }
     .login-hero-sub {
-        font-size: 0.98rem;
-        line-height: 1.6;
-        color: rgba(255, 255, 255, 0.84);
-        margin: 0;
-        max-width: 38ch;
+        font-size: 0.96rem;
+        line-height: 1.62;
+        color: rgba(255, 255, 255, 0.88);
+        margin: 0 0 1.65rem;
+        max-width: 44ch;
+    }
+    .login-hero-features {
+        display: grid;
+        gap: 0.65rem;
+        max-width: 420px;
+    }
+    .login-hero-feat {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.65rem;
+        padding: 0.58rem 0.78rem;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 0.84rem;
+        line-height: 1.4;
+        color: rgba(255, 255, 255, 0.92);
+    }
+    .login-hero-feat i {
+        color: #7ae2ba;
+        font-size: 1rem;
+        margin-top: 0.05rem;
+        flex-shrink: 0;
     }
     .login-hero-foot {
         position: relative;
@@ -211,6 +234,8 @@
     @media (max-width: 575.98px) {
         .login-hero { padding: 1.5rem 1.25rem; }
         .login-hero-title { font-size: 1.6rem; }
+        .login-hero-sub { margin-bottom: 1rem; }
+        .login-hero-feat { padding: 0.48rem 0.68rem; font-size: 0.8rem; }
         .login-pane { padding: 1.75rem 1.25rem 2.25rem; }
         .login-field .form-control { min-height: 48px; font-size: 1rem; }
         .login-pwd-toggle { min-width: 44px; min-height: 44px; right: 0.35rem; }
@@ -243,13 +268,27 @@
             </svg>
 
             <h1 class="login-hero-title">
-                Hola,<br>
-                AquaPlants!
+                Gestión IoT para<br>
+                cultivos hidropónicos
             </h1>
             <p class="login-hero-sub">
-                Monitorea invernaderos, torres hidropónicas y cultivos en tiempo real.
-                Controla alertas, etapas y cosechas sin perder detalle.
+                Plataforma web para supervisar invernaderos, torres verticales y plantas en tiempo real.
+                Centraliza lecturas de sensores, dispara alertas tempranas y genera informes ejecutivos de operación.
             </p>
+            <div class="login-hero-features">
+                <div class="login-hero-feat">
+                    <i class="bi bi-activity" aria-hidden="true"></i>
+                    <span><strong>Telemetría continua:</strong> monitoreo de pH, temperatura, humedad, caudal, nivel de estanque y CO₂.</span>
+                </div>
+                <div class="login-hero-feat">
+                    <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
+                    <span><strong>Alertas e informes:</strong> detección automática de anomalías, seguimiento agronómico e informes PDF/CSV.</span>
+                </div>
+                <div class="login-hero-feat">
+                    <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    <span><strong>Acceso por roles:</strong> permisos diferenciados para Administrador, Encargado de cultivo y Supervisor.</span>
+                </div>
+            </div>
         </div>
 
         <div class="login-hero-foot">

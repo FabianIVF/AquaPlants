@@ -107,10 +107,14 @@ class SeguridadYPermisosRBACTestCase(TestCase):
         self.assertIn('/dashboard/login/', response.url)
 
     def test_login_renderiza_y_autentica_correctamente(self):
-        """El formulario de login rediseñado carga campos CSRF, valida error e inicia sesión."""
+        """El formulario de login muestra descripción informativa sin credenciales expuestas y autentica."""
         resp_get = self.client.get('/dashboard/login/')
         self.assertEqual(resp_get.status_code, 200)
         self.assertContains(resp_get, '¡Bienvenido de vuelta!')
+        self.assertContains(resp_get, 'Gestión IoT para')
+        self.assertContains(resp_get, 'Telemetría continua')
+        self.assertNotContains(resp_get, 'arminaquad')
+        self.assertNotContains(resp_get, 'armina')
         self.assertContains(resp_get, 'name="username"')
         self.assertContains(resp_get, 'name="password"')
 
