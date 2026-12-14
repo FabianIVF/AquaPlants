@@ -3,8 +3,8 @@
 Sistema web integral desarrollado en **Django 5.x** y **Django REST Framework (DRF)** para el monitoreo en tiempo real, control de parámetros críticos y automatización de alertas en cultivos hidropónicos y acuapónicos.
 
 * **Proyecto Académico:**  
-Evaluación 3 - Unidad 3 — Proyecto Integrado.
-* **Desarrollador / Autor:** 
+Evaluación 4 - Unidad 4 (Sumativa) — Proyecto Integrado.
+* **Desarrolladores / Autores:** 
 Fabian Vidal y Pablo Cabezas.
 * **Despliegue en la Nube:** 
 https://fabianvidal.pythonanywhere.com/
@@ -43,8 +43,8 @@ El sistema está diseñado bajo una arquitectura modular desacoplada:
 +------------------+                               +--------------------+
 |  Dashboard Web   |                               | Persistencia Dual  |
 | - Chart.js Live  |                               | - Local: MariaDB   |
-| - CRUD Huertos   |                               | - Nube: SQLite3    |
-| - Historial 100  |                               +--------------------+
+| - CRUD Multi-nivel|                              | - Nube: SQLite3    |
+| - Informe Gestión|                               +--------------------+
 +------------------+
 ```
 
@@ -59,7 +59,13 @@ El sistema está diseñado bajo una arquitectura modular desacoplada:
   - **Encargado de cultivo:** Lectura completa del monitoreo y gestión CRUD de **reglas de alerta** (`ReglaAlerta`), sin permisos para crear, editar ni eliminar instalaciones (HTTP 403 Forbidden).
   - **Supervisor:** Solo lectura estricta (`view_*` en todo el dominio). No puede alterar huertos ni reglas de alerta (HTTP 403 Forbidden garantizado por decoradores y pruebas).
   - **Dispositivo IoT (`iot_device`):** Cuenta de servicio con permiso de inserción (`add_medicion`) y lectura de inventario (`view_sensor`, `view_instalacion`) vía API REST.
-* **Interfaz de Usuario de Nivel SaaS:** Libre de emojis, tipografía optimizada *Inter*, iconografía vectorial *Bootstrap Icons*, microinteracciones, cockpit responsivo y paleta botánica viva (`#10b981` esmeralda + cian hidropónico).
+* **Seguridad Endurecida (OWASP / CSRF / WCAG):**
+  - Aislamiento por `instalaciones_asignadas` tanto en vistas web como en todos los ViewSets de `/api/` (`_acceso_global_api`).
+  - Cabeceras HTTP seguras (`X_FRAME_OPTIONS='DENY'`, `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY`), cookies `HttpOnly` / `SameSite`, logout protegido exclusivamente vía `POST` con token CSRF y logging estructurado.
+* **Informe de Gestión Integrado y Soporte de Mantención:**
+  - Generación y visualización en `/dashboard/informe-gestion/` con KPIs ejecutivos, gráficos Chart.js, exportación CSV UTF-8 y vista imprimible/PDF.
+  - Comando `python manage.py mantenimiento_sistema` para diagnóstico de integridad SQLite (`PRAGMA integrity_check`), respaldo JSON y depuración controlada de mediciones antiguas.
+* **Interfaz de Usuario de Nivel SaaS:** Libre de emojis, tipografía *Inter*, iconografía *Bootstrap Icons*, enlace accesible *"Saltar al contenido principal"*, diseño responsive móvil y paleta botánica viva (`#10b981` esmeralda + cian hidropónico).
 
 ---
 
@@ -137,36 +143,28 @@ En los laboratorios donde existan restricciones de permisos o incompatibilidades
 ---
 
 ### Opción C: Despliegue en la Nube (PythonAnywhere)
-1. En la consola **Bash** de PythonAnywhere:
+1. En la consola **Bash** de PythonAnywhere (`~/AquaPlants`):
    ```bash
-   git clone https://github.com/FabianIVF/AquaPlants.git ~/WorkspaceAquaPlants
-   cd ~/WorkspaceAquaPlants
-   mkvirtualenv --python=/usr/bin/python3.10 aquaplants-venv
-   pip install django djangorestframework cryptography python-dotenv requests
-   ```
-2. Configura el archivo `~/WorkspaceAquaPlants/.env` con:
-   ```ini
-   DEBUG=False
-   DB_ENGINE=sqlite
-   ALLOWED_HOSTS=.pythonanywhere.com
-   ```
-3. Ejecuta migraciones, roles y recolección de estáticos:
-   ```bash
+   cd ~/AquaPlants
+   workon aquaplants-venv
+   git pull origin master
    python manage.py migrate
    python manage.py setup_roles
    python manage.py collectstatic --noinput
    ```
-4. En el archivo WSGI de PythonAnywhere (`/var/www/fabianvidal_pythonanywhere_com_wsgi.py`), añade:
-   ```python
-   import os, sys
-   path = '/home/fabianvidal/WorkspaceAquaPlants'
-   if path not in sys.path:
-       sys.path.append(path)
-   os.environ['DJANGO_SETTINGS_MODULE'] = 'AquaPlants.settings'
-   from django.core.wsgi import get_wsgi_application
-   application = get_wsgi_application()
-   ```
-5. En la pestaña **Web**, mapea los estáticos (`URL: /static/` $\rightarrow$ `Directory: /home/fabianvidal/WorkspaceAquaPlants/staticfiles`) y haz clic en **Reload**.
+2. En la pestaña **Web**, valida el mapeo de estáticos (`URL: /static/` $\rightarrow$ `Directory: /home/FabianVidal/AquaPlants/staticfiles`) y haz clic en **Reload**.
+
+### Mantenimiento Preventivo y Diagnóstico
+```bash
+# Diagnóstico de integridad de BD, roles RBAC y métricas operativas:
+python manage.py mantenimiento_sistema --diagnostico
+
+# Respaldo portable en JSON:
+python manage.py mantenimiento_sistema --respaldar-json backups/respaldo.json
+
+# Simulación de depuración de mediciones antiguas (> 90 días sin alerta):
+python manage.py mantenimiento_sistema --purgar-mediciones --dias 90
+```
 
 ---
 
@@ -213,10 +211,11 @@ Para validar la integridad de toda la solución técnica, ejecuta la suite de pr
 python manage.py test -v 2
 ```
 
-### Resumen del Reporte Oficial:
-* **Total de Pruebas:** 44
+### Resumen del Reporte Oficial (Evaluación 4):
+* **Total de Pruebas:** 52 (`python manage.py test telemetria -v 2`)
 * **Fallos (Failures):** 0
 * **Errores (Errors):** 0
+* **Tiempo de Ejecución:** 46.714s
 * **Tasa de Éxito:** **100% OK**
 
 ---

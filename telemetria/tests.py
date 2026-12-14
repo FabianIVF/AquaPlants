@@ -1111,3 +1111,95 @@ class InformeGestionYSeguridadFinalTestCase(APITestCase):
         resp_post = self.client.post('/logout/')
         self.assertEqual(resp_post.status_code, 302)
         self.assertEqual(self.client.get('/dashboard/informe-gestion/').status_code, 302)
+
+
+class MantenimientoYValidacionIntegralTestCase(TestCase):
+    """
+    Valida el comando de mantenimiento preventivo, cabeceras de seguridad HTTP,
+    bloqueos completos de Supervisor (edición/eliminación/404) y tiempos de respuesta.
+    """
+    def setUp(self):
+        call_command('setup_roles', stdout=StringIO())
+        self.inv = Invernadero.objects.create(nombre='Invernadero Mant', sector='S1')
+        self.inst = Instalacion.objects.create(invernadero=self.inv, nombre='Torre Mant', ubicacion='F1')
+        self.sensor = Sensor.objects.create(
+            instalacion=self.inst, tipo='temperatura_agua', modelo_hardware='DS18B20', activo=True
+        )
+        self.regla = ReglaAlerta.objects.create(
+            sensor=self.sensor, limite_minimo=18.0, limite_maximo=24.0, activa=True
+        )
+        self.planta = Planta.objects.create(instalacion=self.inst, codigo='P-MANT-01', especie='rucula')
+
+        self.supervisor = User.objects.create_user(username='sup_mant', password='Pass1234!')
+        self.supervisor.groups.add(Group.objects.get(name='Supervisor'))
+        self.inst.encargados.add(self.supervisor)
+
+    def test_supervisor_bloqueado_en_edicion_eliminacion_y_uuid_inexistente_da_404(self):
+        """Supervisor recibe 403 al editar/borrar recursos y un UUID inexistente responde 404."""
+        self.client.login(username='sup_mant', password='Pass1234!')
+        rutas_prohibidas = [
+            f'/dashboard/invernadero/{self.inv.pk}/editar/',
+            f'/dashboard/invernadero/{self.inv.pk}/eliminar/',
+            f'/dashboard/instalacion/{self.inst.pk}/editar/',
+            f'/dashboard/instalacion/{self.inst.pk}/eliminar/',
+            f'/dashboard/regla/{self.regla.pk}/editar/',
+            f'/dashboard/regla/{self.regla.pk}/eliminar/',
+            f'/dashboard/instalacion/{self.inst.pk}/plantas/{self.planta.pk}/editar/',
+            f'/dashboard/instalacion/{self.inst.pk}/plantas/{self.planta.pk}/eliminar/',
+        ]
+        for ruta in rutas_prohibidas:
+            self.assertEqual(self.client.get(ruta).status_code, 403, f'Falló bloqueo en {ruta}')
+
+        resp_404 = self.client.get('/dashboard/instalacion/00000000-0000-0000-0000-000000000000/')
+        self.assertEqual(resp_404.status_code, 404)
+
+    def test_cabeceras_seguridad_http_presentes(self):
+        """Las respuestas del dashboard incluyen X-Frame-Options y X-Content-Type-Options."""
+        resp = self.client.get('/dashboard/login/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['X-Frame-Options'], 'DENY')
+        self.assertEqual(resp['X-Content-Type-Options'], 'nosniff')
+
+    def test_comando_mantenimiento_diagnostico_y_purga_controlada(self):
+        """mantenimiento_sistema diagnostica integridad y respeta simulacion y alertas al purgar."""
+        vieja_ok = Medicion.objects.create(sensor=self.sensor, valor=20.00, estado_conexion=True)
+        vieja_alerta = Medicion.objects.create(sensor=self.sensor, valor=30.00, estado_conexion=True)
+        reciente = Medicion.objects.create(sensor=self.sensor, valor=21.00, estado_conexion=True)
+
+        hace_120_dias = timezone.now() - timedelta(days=120)
+        Medicion.objects.filter(pk__in=[vieja_ok.pk, vieja_alerta.pk]).update(timestamp=hace_120_dias)
+        AlertaGenerada.objects.create(
+            regla=self.regla, medicion=vieja_alerta, mensaje='¡ALERTA ROJA! Agua ALTO'
+        )
+
+        out_diag = StringIO()
+        call_command('mantenimiento_sistema', diagnostico=True, dias=90, stdout=out_diag)
+        self.assertIn('integridad_bd: ok', out_diag.getvalue().lower())
+        self.assertIn('mediciones_mayores_90d: 2', out_diag.getvalue())
+
+        # Modo simulación no elimina nada
+        out_dry = StringIO()
+        call_command('mantenimiento_sistema', purgar_mediciones=True, dias=90, stdout=out_dry)
+        self.assertIn('Simulación (dry-run): 1 medición(es)', out_dry.getvalue())
+        self.assertEqual(Medicion.objects.count(), 3)
+
+        # Con --confirmar elimina solo la medición antigua normal (protege la de alerta y la reciente)
+        out_run = StringIO()
+        call_command('mantenimiento_sistema', purgar_mediciones=True, dias=90, confirmar=True, stdout=out_run)
+        self.assertIn('Depuración completada: 1 registro(s)', out_run.getvalue())
+        self.assertEqual(Medicion.objects.count(), 2)
+        self.assertTrue(Medicion.objects.filter(pk=vieja_alerta.pk).exists())
+        self.assertTrue(Medicion.objects.filter(pk=reciente.pk).exists())
+
+    def test_rendimiento_informe_gestion_con_carga(self):
+        """El módulo Informe de Gestión responde en < 1.5s con 250 mediciones recientes."""
+        lote = [Medicion(sensor=self.sensor, valor=21.50, estado_conexion=True) for _ in range(250)]
+        Medicion.objects.bulk_create(lote)
+
+        self.client.login(username='sup_mant', password='Pass1234!')
+        t0 = time.perf_counter()
+        resp = self.client.get('/dashboard/informe-gestion/?periodo=30d')
+        dt = time.perf_counter() - t0
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['kpis']['total_mediciones'], 250)
+        self.assertLess(dt, 1.5)
