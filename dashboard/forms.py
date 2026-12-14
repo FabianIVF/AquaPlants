@@ -68,11 +68,11 @@ class InstalacionForm(forms.ModelForm):
         widgets = {
             'invernadero': forms.Select(attrs={'class': 'form-select'}),
             'nombre': forms.TextInput(attrs={
-                'class': 'form-control bg-dark text-light border-secondary',
+                'class': 'form-control',
                 'placeholder': 'Ej. Torre Vertical B1',
             }),
             'ubicacion': forms.TextInput(attrs={
-                'class': 'form-control bg-dark text-light border-secondary',
+                'class': 'form-control',
                 'placeholder': 'Ej. Fila 2 · Pasillo Central',
             }),
             'activa': forms.CheckboxInput(attrs={
@@ -155,15 +155,15 @@ class ReglaAlertaForm(forms.ModelForm):
         }
         widgets = {
             'sensor': forms.Select(attrs={
-                'class': 'form-select bg-dark text-light border-secondary',
+                'class': 'form-select',
             }),
             'limite_minimo': forms.NumberInput(attrs={
-                'class': 'form-control bg-dark text-light border-secondary',
+                'class': 'form-control',
                 'step': '0.01',
                 'placeholder': 'Ej. Valor mínimo',
             }),
             'limite_maximo': forms.NumberInput(attrs={
-                'class': 'form-control bg-dark text-light border-secondary',
+                'class': 'form-control',
                 'step': '0.01',
                 'placeholder': 'Ej. Valor máximo',
             }),

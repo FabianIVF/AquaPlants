@@ -11,10 +11,25 @@ from .serializers import (
 )
 
 
+def _acceso_global_api(user):
+    """Permite inventario global a Administradores y cuentas de servicio IoT."""
+    return (
+        user.is_superuser
+        or user.groups.filter(name__in=['Administrador', 'Dispositivo IoT']).exists()
+        or user.has_perm('telemetria.add_medicion')
+    )
+
+
 class InvernaderoViewSet(viewsets.ModelViewSet):
     queryset = Invernadero.objects.all()
     serializer_class = InvernaderoSerializer
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if _acceso_global_api(self.request.user):
+            return qs
+        return qs.filter(instalaciones__encargados=self.request.user).distinct()
 
 
 class InstalacionViewSet(viewsets.ModelViewSet):
@@ -22,6 +37,12 @@ class InstalacionViewSet(viewsets.ModelViewSet):
     serializer_class = InstalacionSerializer
     # Políticas de seguridad aplicadas a la ruta
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if _acceso_global_api(self.request.user):
+            return qs
+        return qs.filter(encargados=self.request.user).distinct()
 
 
 class PlantaViewSet(viewsets.ModelViewSet):
@@ -31,13 +52,15 @@ class PlantaViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if not _acceso_global_api(self.request.user):
+            qs = qs.filter(instalacion__encargados=self.request.user)
         instalacion = self.request.query_params.get('instalacion')
         activa = self.request.query_params.get('activa')
         if instalacion:
             qs = qs.filter(instalacion_id=instalacion)
         if activa is not None:
             qs = qs.filter(activa=activa.lower() in ('true', '1', 'si'))
-        return qs
+        return qs.distinct()
 
 
 class SensorViewSet(viewsets.ModelViewSet):
@@ -53,6 +76,8 @@ class SensorViewSet(viewsets.ModelViewSet):
           ?activo=true|false    -> solo sensores monitoreados / desactivados
         """
         qs = super().get_queryset()
+        if not _acceso_global_api(self.request.user):
+            qs = qs.filter(instalacion__encargados=self.request.user)
         instalacion = self.request.query_params.get('instalacion')
         planta = self.request.query_params.get('planta')
         activo = self.request.query_params.get('activo')
@@ -62,7 +87,7 @@ class SensorViewSet(viewsets.ModelViewSet):
             qs = qs.filter(planta_id=planta)
         if activo is not None:
             qs = qs.filter(activo=activo.lower() in ('true', '1', 'si'))
-        return qs
+        return qs.distinct()
 
 
 class MedicionViewSet(viewsets.ModelViewSet):
@@ -70,6 +95,12 @@ class MedicionViewSet(viewsets.ModelViewSet):
     queryset = Medicion.objects.select_related('sensor__instalacion').order_by('-timestamp')
     serializer_class = MedicionSerializer
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if _acceso_global_api(self.request.user):
+            return qs
+        return qs.filter(sensor__instalacion__encargados=self.request.user).distinct()
 
     def create(self, request, *args, **kwargs):
         """

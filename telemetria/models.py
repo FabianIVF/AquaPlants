@@ -1,9 +1,11 @@
 from datetime import timedelta
+from decimal import Decimal
+import uuid
+
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
-import uuid
 
 # ============================================================
 # CATÁLOGO MAESTRO DE SENSORES Y PARÁMETROS HIDROPÓNICOS
@@ -355,7 +357,7 @@ class Medicion(models.Model):
     valor = models.DecimalField(
         max_digits=8,
         decimal_places=2,
-        validators=[MinValueValidator(0.0)]
+        validators=[MinValueValidator(Decimal('0.00'))]
     )
     timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
     estado_conexion = models.BooleanField(default=True)

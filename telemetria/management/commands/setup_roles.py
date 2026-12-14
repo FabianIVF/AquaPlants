@@ -1,4 +1,5 @@
 import os
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.contenttypes.models import ContentType
@@ -66,7 +67,14 @@ class Command(BaseCommand):  # Convierte este script en una herramienta de conso
 
         # 4. Aprovisionamiento programático del dispositivo IoT
         iot_username = os.getenv('AQUA_IOT_USER', 'iot_device')
-        iot_password = os.getenv('AQUA_IOT_PASSWORD', 'AquaSecret2026!')
+        iot_password = os.getenv('AQUA_IOT_PASSWORD')
+        if not iot_password:
+            if not settings.DEBUG:
+                self.stdout.write(self.style.WARNING(
+                    'AVISO DE SEGURIDAD: AQUA_IOT_PASSWORD no está definida en el entorno (.env). '
+                    'Se utiliza credencial de desarrollo; define una clave propia en producción.'
+                ))
+            iot_password = 'AquaSecret2026!'
 
         iot_user, user_creado = User.objects.get_or_create(username=iot_username)
         iot_user.set_password(iot_password)

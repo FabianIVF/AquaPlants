@@ -6,9 +6,14 @@ from django.shortcuts import redirect
 
 
 def cerrar_sesion(request):
-    """Cierra la sesión del usuario (acepta GET y POST en Django 4 y 5+) y redirige al login."""
-    logout(request)
-    return redirect('login')
+    """
+    Cierra la sesión solo mediante POST (mitiga CSRF de cierre forzado de sesión)
+    y redirige al login. Las peticiones GET redirigen sin cerrar sesión.
+    """
+    if request.method == 'POST':
+        logout(request)
+        return redirect('login')
+    return redirect('inicio_dashboard')
 
 
 urlpatterns = [
