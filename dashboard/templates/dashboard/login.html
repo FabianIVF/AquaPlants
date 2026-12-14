@@ -307,6 +307,14 @@
             <h2 class="login-title">¡Bienvenido de vuelta!</h2>
             <p class="login-desc">Ingresa tu usuario y contraseña para acceder al panel operativo.</p>
 
+            {% if messages %}
+                {% for message in messages %}
+                <div class="notice notice-warn text-center mb-3" role="alert">
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>{{ message }}
+                </div>
+                {% endfor %}
+            {% endif %}
+
             <form method="POST">
                 {% csrf_token %}
 

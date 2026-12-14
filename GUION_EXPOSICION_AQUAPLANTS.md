@@ -37,7 +37,7 @@
 - **Diapositiva 4 (Arquitectura y Base de Datos · 1:15 – 1:45):**
   > *"A nivel de diseño, el proyecto separa responsabilidades en tres módulos: `AquaPlants` para configuración y seguridad global; `telemetria` para modelos en Tercera Forma Normal, API REST con Django REST Framework, reglas de alerta y comandos CLI; y `dashboard` para la interfaz web en Django y gráficos en tiempo real con Chart.js. Usamos claves `UUIDv4` en las entidades expuestas para mitigar enumeración IDOR e indexamos `(sensor, -timestamp)` para acelerar consultas sobre SQLite en la nube, conmutable a MariaDB mediante `.env`."*
 - **Diapositiva 5 (Normativas, Estándares y Seguridad · 1:45 – 2:20):**
-  > *"Cumplimos con normativas vigentes: en OWASP, implementamos aislamiento por torres asignadas (`encargados`) tanto en vistas web como en los ViewSets de `/api/`, cierre de sesión protegido exclusivamente por `POST` con token CSRF, cabeceras `X-Frame-Options: DENY` y `nosniff`, `ALLOWED_HOSTS` sin comodines, y validación multicapa de rangos físicos. En web cumplimos accesibilidad WCAG base (`lang="es"`, enlace para saltar al contenido, foco visible y botones táctiles) y estilo PEP 8 sin infracciones."*
+  > *"Cumplimos con normativas vigentes: en OWASP, implementamos aislamiento por torres asignadas (`encargados`) tanto en vistas web como en los ViewSets de `/api/`, política de contraseñas robustas de mínimo 12 caracteres con mayúscula, minúscula, número y símbolo, cierre automático de sesión tras 15 minutos de inactividad, cierre de sesión protegido por `POST` con CSRF, cabeceras `X-Frame-Options: DENY` y `nosniff`, y validación multicapa de rangos físicos. En web cumplimos accesibilidad WCAG base (`lang="es"`, enlace para saltar al contenido, foco visible y botones táctiles) y estilo PEP 8 sin infracciones."*
 
 ---
 
@@ -84,7 +84,7 @@
 ### Bloque 4 · Resultados Cuantificables (`7:15 – 8:15` | Diapositiva 8 — **VOLVER AL PPTX**)
 
 - **Diapositiva 8:**
-  > *"En verificación de calidad sobre la versión final del repositorio ejecutamos 52 pruebas automatizadas abarcando modelos, RBAC web y API, reglas de alerta, simulador, Informe de Gestión y comando de mantenimiento: obtuvimos 52 de 52 aprobadas en 46.6 segundos, 0 errores de migración y 0 infracciones PEP 8 en nuestras 5,067 líneas Python. Medimos latencias reales en SQLite con 300 lecturas: el endpoint en vivo `/live/` responde en 9.94 milisegundos y el Informe de Gestión completo en 18.47 milisegundos."*
+  > *"En verificación de calidad sobre la versión final del repositorio ejecutamos 54 pruebas automatizadas abarcando modelos, RBAC web y API, contraseñas robustas y timeout de 15 minutos, reglas de alerta, simulador, Informe de Gestión y comando de mantenimiento: obtuvimos 54 de 54 aprobadas en 49.9 segundos, 0 errores de migración y 0 infracciones PEP 8 en nuestras 5,203 líneas Python. Medimos latencias reales en SQLite con 300 lecturas: el endpoint en vivo `/live/` responde en 9.94 milisegundos y el Informe de Gestión completo en 18.47 milisegundos."*
 
 ---
 

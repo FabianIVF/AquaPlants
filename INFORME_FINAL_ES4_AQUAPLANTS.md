@@ -43,7 +43,7 @@ La producción hidropónica y acuapónica vertical exige mantener variables ambi
 
 **AquaPlants** responde a esta problemática mediante una solución web integral y una API REST desarrolladas en **Python 3.11**, **Django 5** y **Django REST Framework (DRF)**, con visualización en tiempo real sobre **Chart.js** y persistencia conmutable por entorno entre **SQLite3** (habilitada por defecto para portabilidad y despliegue en PythonAnywhere) y **MariaDB/MySQL** (entorno local). El sistema estructura la operación en tres niveles (**Invernaderos → Torres/Instalaciones → Plantas**), evalúa lecturas entrantes mediante reglas bipolares (**Alerta Roja** por exceso y **Alerta Azul** por caída), suprime falsas alarmas cuando una sonda reporta desconexión (`estado_conexion = False`), genera **Informes de Gestión** ejecutivos imprimibles y exportables directamente desde la plataforma, y aplica control de acceso estricto basado en roles (**RBAC**) con aislamiento por torres asignadas.
 
-Este informe consolida tanto los fundamentos técnicos de las etapas previas (diseño relacional 3FN, optimización por índices, seguridad por capas y protocolo de pruebas) como los requisitos de cierre de la **Evaluación 4**: endurecimiento normativo OWASP/WCAG, soporte ejecutable y estrategia proactiva de **Plan de Mantención**, medición cuantitativa verificada sobre la versión final (**52 de 52 pruebas aprobadas**), diseño de la presentación y guía de exposición y defensa técnica.
+Este informe consolida tanto los fundamentos técnicos de las etapas previas (diseño relacional 3FN, optimización por índices, seguridad por capas y protocolo de pruebas) como los requisitos de cierre de la **Evaluación 4**: endurecimiento normativo OWASP/WCAG, soporte ejecutable y estrategia proactiva de **Plan de Mantención**, medición cuantitativa verificada sobre la versión final (**54 de 54 pruebas aprobadas**), diseño de la presentación y guía de exposición y defensa técnica.
 
 ---
 
@@ -59,13 +59,13 @@ Este informe consolida tanto los fundamentos técnicos de las etapas previas (di
 - **Portabilidad operativa y bajo costo:** opera en servidor compartido gratuito (PythonAnywhere con SQLite3) o en infraestructura local con MariaDB/MySQL mediante una única variable de entorno (`DB_ENGINE`).
 
 #### Arquitectura Modular y Componentes Técnicos
-El repositorio consta de **29 archivos Python** propios (`5,067` líneas de código, excluyendo migraciones) y **19 plantillas HTML** (`4,573` líneas) organizados en cuatro bloques desacoplados:
+El repositorio consta de **30 archivos Python** propios (`5,203` líneas de código, excluyendo migraciones) y **19 plantillas HTML** (`4,573` líneas) organizados en cuatro bloques desacoplados:
 
 | Módulo / Componente | Responsabilidad Técnica | Artefactos Principales |
 | :--- | :--- | :--- |
 | **`AquaPlants/` (Núcleo y Configuración)** | Carga de entorno (`.env` con `python-dotenv`), `ALLOWED_HOSTS`, CORS/CSRF, cabeceras HTTP seguras, selección `DB_ENGINE`, `LOGGING` estructurado y logout protegido por `POST`. | `AquaPlants/settings.py`, `AquaPlants/urls.py` |
 | **`telemetria/` (Dominio, API REST y CLI)** | Modelos UUIDv4 (`Invernadero`, `Instalacion`, `Planta`, `Sensor`, `Medicion`), reglas (`ReglaAlerta`, `AlertaGenerada`), ViewSets DRF aislados por rol/torre, comando `setup_roles` y comando `mantenimiento_sistema`. | `telemetria/models.py`, `telemetria/serializers.py`, `telemetria/views.py`, `telemetria/management/commands/*.py`, `telemetria/tests.py` |
-| **`dashboard/` (Interfaz Web, Analítica y Reportes)** | Monitor por invernaderos, Panel en vivo (`Chart.js` cada 5 s), seguimiento agronómico de plantas, Centro de Alertas agrupado por torre, Historial (100 lecturas), CRUD Usuarios/Roles, **Informe de Gestión** (HTML/PDF/CSV) y diseño responsive táctil para móviles. | `dashboard/views.py`, `dashboard/analytics.py`, `dashboard/forms.py`, `dashboard/context_processors.py`, `dashboard/templates/dashboard/*.html` |
+| **`dashboard/` (Interfaz Web, Analítica y Reportes)** | Monitor por invernaderos, Panel en vivo (`Chart.js` cada 5 s), seguimiento agronómico de plantas, Centro de Alertas agrupado por torre, Historial (100 lecturas), CRUD Usuarios/Roles, middleware de expiración por inactividad (15 min), **Informe de Gestión** (HTML/PDF/CSV) y diseño responsive táctil para móviles. | `dashboard/views.py`, `dashboard/middleware.py`, `dashboard/analytics.py`, `dashboard/forms.py`, `dashboard/context_processors.py`, `dashboard/templates/dashboard/*.html` |
 | **`simulador_iot.py` (`AquaBrain`)** | Cliente HTTP con autenticación Basic Auth (`iot_device`) que descubre dinámicamente invernaderos, torres activas (incluidas independientes), plantas activas y sensores vía API, enviando caminatas aleatorias, anomalías y fallos simulados de conexión. | `simulador_iot.py` |
 
 #### Diseño Relacional, Normalización (3FN) y Optimización
@@ -97,6 +97,18 @@ La plataforma implementa de extremo a extremo todas las operaciones **CRUD (Crea
 | **Informe de Gestión Integrado** | **Generación y Visualización Directa (`/dashboard/informe-gestion/`):** calcula KPIs de cumplimiento en rango, disponibilidad de enlace IoT, tasa de resolución de alertas y estado de cultivos; renderiza **2 gráficos Chart.js**, tablas por torre e invernadero, seguimiento de cosechas y recomendaciones; soporta filtros por período (`24h`, `7d`, `30d`, `todo`), invernadero o torre; **Imprimir / Guardar PDF** (`@media print` en formato gerencial claro) y **Exportar CSV UTF-8** (`/dashboard/informe-gestion/exportar-csv/`). | Todos los usuarios autenticados, filtrado estrictamente a sus torres autorizadas (HTTP `403` ante filtros ajenos). |
 | **Ingesta IoT (`simulador_iot.py`)** | Sincronización automática de inventario vía API REST (`/api/invernaderos/`, `/api/instalaciones/`, `/api/plantas/`, `/api/sensores/`), envío autenticado de mediciones (`POST /api/mediciones/`), disparo de alertas en servidor y tolerancia ante desconexiones o eliminación en caliente (`HTTP 404` → re-sincronización). | Cuenta de servicio `iot_device` (`Dispositivo IoT`). |
 
+#### Credenciales de Acceso para Evaluación Docente
+Para facilitar la verificación directa de las operaciones CRUD, roles y generación del Informe de Gestión sobre el despliegue en la nube (`https://fabianvidal.pythonanywhere.com/`), se habilitó una cuenta exclusiva de evaluación (sin exponerla en la pantalla pública de login):
+
+| Campo | Valor de Acceso |
+| :--- | :--- |
+| **URL de Acceso** | https://fabianvidal.pythonanywhere.com/dashboard/login/ |
+| **Usuario** | `Armin` |
+| **Contraseña** | `arminaqua` |
+| **Rol Asignado** | `Administrador` (acceso total a Invernaderos, Torres, Plantas, Alertas, Informe de Gestión y Usuarios) |
+
+*(Nota de seguridad: estas credenciales pertenecen al entorno de evaluación académica en curso y no se muestran en la interfaz pública; las nuevas cuentas creadas desde el panel exigen la política reforzada descrita en la sección 2.3).*
+
 - **Figura 4 (`capturas/03_panel_en_vivo_torre.png`):** Panel en vivo de `TorreA1-(Alfa)` mostrando 4 tarjetas de sensores, gráfico en tiempo real de temperatura del agua y tabla de lecturas (`OK`/`Fallo`).
 - **Figura 5 (`capturas/04_plantas_seguimiento.png`):** Control agronómico de plantas (`Lechuga-3` lista para cosechar al `100%`, `Lechuga-1` y `Lechuga-2` al `56%`) con recomendaciones automáticas por etapa.
 - **Figura 6 (`capturas/05_centro_alertas_torres.png`):** Registro de alertas de `TorreA1-(Alfa)` evidenciando Alertas Rojas por exceso de caudal/CO₂ y Alerta Azul por caída de caudal.
@@ -115,6 +127,7 @@ La solución aplica de forma verificable estándares vigentes de seguridad web, 
 | :--- | :--- | :--- |
 | **OWASP A01 — Broken Access Control / IDOR** | Identificadores `UUIDv4` en modelos expuestos (`Invernadero`, `Instalacion`, `Planta`, `Sensor`, `Medicion`); decoradores `@permission_required(..., raise_exception=True)`; verificación `_obtener_instalacion_autorizada()` en vistas web y en el Informe de Gestión; **aislamiento por `encargados` en los 5 ViewSets de `/api/`** (`_acceso_global_api()`). | `telemetria/models.py`, `telemetria/views.py`, `dashboard/views.py` |
 | **OWASP A02 / A05 — Configuración Segura y Secretos** | Parametrización mediante `.env` (`python-dotenv`); lista blanca `ALLOWED_HOSTS` sin comodín `'*'`; `CORS_ALLOW_ALL_ORIGINS = False` con orígenes explícitos; aviso explícito de seguridad en `setup_roles` cuando `DEBUG=False` y falta `AQUA_IOT_PASSWORD`; almacenamiento de contraseñas con **PBKDF2-SHA256**. | `AquaPlants/settings.py`, `.env.example`, `setup_roles.py` |
+| **OWASP — Autenticación, Contraseñas Robustas y Expiración por Inactividad** | **Política estricta en creación/cambio de clave (`UsuarioForm` + `AUTH_PASSWORD_VALIDATORS`):** mínimo **12 caracteres**, exigiendo mayúscula, minúscula, dígito numérico y símbolo especial, más validación contra contraseñas comunes o similares al usuario. **Cierre automático por inactividad de 15 minutos (`900 s`):** `SESSION_COOKIE_AGE = 900`, `SESSION_EXPIRE_AT_BROWSER_CLOSE = True` e `InactividadSesionMiddleware`, que desloguea automáticamente si transcurren 15 minutos sin actividad humana (el polling automático `/live/` no renueva la sesión). | `AquaPlants/settings.py`, `dashboard/forms.py`, `dashboard/middleware.py`, `login.html` |
 | **OWASP — CSRF, Cabeceras HTTP y Cookies** | `CsrfViewMiddleware` activo; **cierre de sesión endurecido exclusivamente vía `POST` con `{% csrf_token %}`** (`cerrar_sesion()` bloquea cierre vía `GET`); `SECURE_CONTENT_TYPE_NOSNIFF = True`; `X_FRAME_OPTIONS = 'DENY'`; `SECURE_REFERRER_POLICY = 'same-origin'`; `SESSION_COOKIE_HTTPONLY = True`; `SameSite = 'Lax'`; soporte HTTPS por `.env` (`SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS`). | `AquaPlants/settings.py`, `AquaPlants/urls.py`, `base.html` |
 | **Validación Multicapa de Datos** | `MinValueValidator(Decimal('0.00'))` en BD; rechazo HTTP `400` en `MedicionSerializer` ante valores negativos o sensores/plantas/torres inactivas; validación física en `ReglaAlertaForm` (`pH 0–14`, porcentajes `0–100%`, fotoperiodo `0–24 h`, `mínimo < máximo`). | `telemetria/models.py`, `telemetria/serializers.py`, `dashboard/forms.py` |
 | **Estándar Web, Regionalización y Accesibilidad (WCAG 2.1)** | `<html lang="es">`, `LANGUAGE_CODE = 'es-cl'`, zona horaria `America/Santiago`, enlace accesible *"Saltar al contenido principal"* (`visually-hidden-focusable`), atributos `aria-label`, `aria-current="page"`, foco visible (`:focus-visible`), `tabular-nums` en métricas y diseño responsive táctil (`>= 38–44 px` en móvil). | `AquaPlants/settings.py`, `base.html`, `dashboard/forms.py` |
@@ -183,14 +196,14 @@ Todos los resultados presentados corresponden a ejecuciones reales verificadas s
 
 | Indicador Medido | Resultado Obtenido | Criterio de Validación | Estado |
 | :--- | :---: | :--- | :---: |
-| **Suite de pruebas automatizadas (`telemetria/tests.py`)** | **52 / 52 OK (`100%`)** | 0 fallos, 0 errores (`Ran 52 tests in 46.714s`) | Cumplido |
+| **Suite de pruebas automatizadas (`telemetria/tests.py`)** | **54 / 54 OK (`100%`)** | 0 fallos, 0 errores (`Ran 54 tests in 49.933s`) | Cumplido |
 | **Verificación de migraciones (`makemigrations --check`)** | **0 pendientes** | `No changes detected` sobre `0001`–`0007` | Cumplido |
 | **Chequeo de integridad Django (`manage.py check`)** | **0 incidencias** | `System check identified no issues (0 silenced)` | Cumplido |
-| **Verificación de longitud de línea PEP 8 (`.flake8 <= 120`)** | **0 infracciones** | `LINE_LEN_ISSUES: []` en 29 archivos `.py` (`5,067` líneas) | Cumplido |
+| **Verificación de longitud de línea PEP 8 (`.flake8 <= 120`)** | **0 infracciones** | `LINE_LEN_ISSUES: []` en 30 archivos `.py` (`5,203` líneas) | Cumplido |
 | **Diagnóstico de BD (`mantenimiento_sistema --diagnostico`)** | **`integridad_bd: ok`** | `PRAGMA integrity_check` verificado en SQLite | Cumplido |
-| **Tamaño funcional del sistema** | **29 módulos `.py` · 19 plantillas `.html`** | `5,067` líneas Python + `4,573` líneas HTML/CSS/JS | Verificado |
+| **Tamaño funcional del sistema** | **30 módulos `.py` · 19 plantillas `.html`** | `5,203` líneas Python + `4,573` líneas HTML/CSS/JS | Verificado |
 
-#### Desglose de la Suite de Pruebas por Categoría (52 Casos Automatizados)
+#### Desglose de la Suite de Pruebas por Categoría (54 Casos Automatizados)
 
 | Categoría / Clase de Prueba | Casos | Alcance Validado | Resultado |
 | :--- | :---: | :--- | :---: |
@@ -201,14 +214,14 @@ Todos los resultados presentados corresponden a ejecuciones reales verificadas s
 | `FormulariosDashboardTestCase` | 4 | Validación porcentajes `0–100%`, pH `0–14`, `mín < máx` y selección dinámica de sensores | 4 / 4 OK |
 | `SeguridadPunto6TestCase` | 4 | `ALLOWED_HOSTS` sin `'*'`, CORS restrictivo, idempotencia de `setup_roles` y RBAC de 4 roles | 4 / 4 OK |
 | `DashboardLiveTelemetriaTestCase` | 5 | SQLite por defecto, últimas 20 lecturas cronológicas en `/live/`, última com., filtro historial y carga de 300 lecturas (`< 2 s`) | 5 / 5 OK |
-| `UsuariosYAsignacionTestCase` | 2 | Creación de usuarios y aislamiento por `instalaciones_asignadas` | 2 / 2 OK |
+| `UsuariosYAsignacionTestCase` | 4 | Creación de usuarios, política de claves >= 12 caracteres con símbolos, timeout 15 min y aislamiento por torre | 4 / 4 OK |
 | `PlantasYAnaliticaTestCase` | 6 | Sensores propios/heredados, ciclo/cosecha, descuento `dias_previos` en trasplante, orden por severidad, rangos por etapa | 6 / 6 OK |
 | `AlertasCentroTestCase` | 3 | Filtros (`estado`, `severidad`, `q`), marcado de lectura y agrupación por torre | 3 / 3 OK |
 | `InvernaderosMonitorTestCase` | 2 | Creación/agrupación de invernaderos en Monitor y bloqueo a Encargado | 2 / 2 OK |
 | `SimuladorAdaptativoTestCase` | 3 | Rechazo de planta inactiva (`400`), filtrado dinámico en `simulador_iot.py` y re-sincronización ante `404` | 3 / 3 OK |
 | `InformeGestionYSeguridadFinalTestCase` *(Nuevo ES4)* | 4 | Renderizado/RBAC del Informe de Gestión (`403` torre ajena), CSV UTF-8, aislamiento `/api/` y logout `POST` | 4 / 4 OK |
 | `MantenimientoYValidacionIntegralTestCase` *(Nuevo ES4)* | 4 | Bloqueo total de Supervisor en edición/borrado + `404`, cabeceras HTTP, `mantenimiento_sistema` y rendimiento de informe | 4 / 4 OK |
-| **Total Global** | **52** | **Cobertura integral de lógica, seguridad, API, informes y mantención** | **52 / 52 OK** |
+| **Total Global** | **54** | **Cobertura integral de lógica, seguridad, API, sesiones, informes y mantención** | **54 / 54 OK** |
 
 #### Métricas Reales de Rendimiento en SQLite3 (Carga Controlada de 300 Mediciones)
 
@@ -236,7 +249,7 @@ Todos los resultados presentados corresponden a ejecuciones reales verificadas s
      - **Eliminar (D):** eliminar el registro de prueba creado para demostrar persistencia y limpieza en la nube.
    - **Informe de Gestión Directo desde el Software (1:15):** abrir pestaña **Informe** (`/dashboard/informe-gestion/`), filtrar por período/invernadero, explicar KPIs y gráficos Chart.js, presionar **Exportar CSV** y mostrar **Imprimir / PDF** (resaltando la hoja gerencial).
    - **Control de Roles (0:30):** mostrar brevemente Usuarios y Roles o sesión de Supervisor (solo lectura).
-4. **7:00 – 8:30 | Resultados Cuantificables:** exponer las **52/52 pruebas OK**, latencias reales bajo 30 ms en endpoints críticos y cero observaciones de configuración/estilo.
+4. **7:00 – 8:30 | Resultados Cuantificables:** exponer las **54/54 pruebas OK**, latencias reales bajo 30 ms en endpoints críticos y cero observaciones de configuración/estilo.
 5. **8:30 – 9:40 | Plan de Mantención Proactivo:** mostrar el comando `mantenimiento_sistema`, la matriz preventiva/correctiva/adaptativa/evolutiva, SLAs y ruta de escalabilidad.
 6. **9:40 – 10:00 | Cierre:** resumen de impacto y apertura a preguntas del evaluador.
 
@@ -277,7 +290,7 @@ Banco de preguntas críticas y respuestas fundamentadas en la implementación re
 
 **AquaPlants** cumple de manera integral con los requisitos funcionales, no funcionales, normativos, de mantención y de exposición establecidos para la **Evaluación 4**. La solución no solo monitorea y alerta en tiempo real el comportamiento de invernaderos, torres y plantas individuales tanto en escritorio como en dispositivos móviles, sino que incorpora la **generación y visualización directa de Informes de Gestión** (con KPIs agronómicos, gráficos Chart.js, vista imprimible en PDF y exportación CSV UTF-8) operando sobre base de datos en la nube en PythonAnywhere.
 
-En el plano técnico y normativo, el endurecimiento aplicado en esta etapa cerró brechas clave mediante aislamiento por torres asignadas en toda la API REST, cierre de sesión protegido contra CSRF, cabeceras HTTP seguras, regionalización en español, logging estructurado y mejoras de accesibilidad web. Asimismo, el **Plan de Mantención Proactivo** queda respaldado no solo documentalmente en matrices, roles, frecuencias y SLAs, sino mediante la herramienta ejecutable `mantenimiento_sistema` verificada automáticamente. La ejecución completa sobre la versión final arrojó **52 de 52 pruebas aprobadas (`46.714 s`)**, **0 errores de configuración o migración** y tiempos de respuesta por debajo de **27 ms** en los endpoints críticos de consulta y reporte, consolidando un producto listo para operar, mantenerse y defenderse con solvencia técnica.
+En el plano técnico y normativo, el endurecimiento aplicado en esta etapa cerró brechas clave mediante aislamiento por torres asignadas en toda la API REST, política de contraseñas robustas (>= 12 caracteres con mayúscula, minúscula, número y símbolo), expiración automática de sesión a los 15 minutos de inactividad, cierre de sesión protegido contra CSRF, cabeceras HTTP seguras, regionalización en español, logging estructurado y mejoras de accesibilidad web. Asimismo, el **Plan de Mantención Proactivo** queda respaldado no solo documentalmente en matrices, roles, frecuencias y SLAs, sino mediante la herramienta ejecutable `mantenimiento_sistema` verificada automáticamente. La ejecución completa sobre la versión final arrojó **54 de 54 pruebas aprobadas (`49.933 s`)**, **0 errores de configuración o migración** y tiempos de respuesta por debajo de **27 ms** en los endpoints críticos de consulta y reporte, consolidando un producto listo para operar, mantenerse y defenderse con solvencia técnica.
 
 ---
 
@@ -319,19 +332,19 @@ python manage.py mantenimiento_sistema --diagnostico
 # Luego presionar botón verde "Reload" en la pestaña Web.
 ```
 
-### Anexo B. Salida Verificada de la Suite de Pruebas (`52/52 OK`)
+### Anexo B. Salida Verificada de la Suite de Pruebas (`54/54 OK`)
 
 Ejecución real sobre SQLite3 en Python 3.11 / Django 5.2.17 posterior al último cambio técnico:
 ```text
-Found 52 test(s).
+Found 54 test(s).
 ...
-Ran 52 tests in 46.714s
+Ran 54 tests in 49.933s
 
 OK
 System check identified no issues (0 silenced).
 LINE_LEN_ISSUES: []
 ```
-*(Incluye cobertura de modelos, RBAC web, API REST aislada, reglas Roja/Azul, supresión de fallos de conexión, formularios, plantas/etapas, centro de alertas, invernaderos, simulador adaptativo, Informe de Gestión HTML/CSV, logout CSRF, cabeceras HTTP y comando `mantenimiento_sistema`).*
+*(Incluye cobertura de modelos, RBAC web, API REST aislada, política de contraseñas >= 12 caracteres, timeout de 15 min por inactividad, reglas Roja/Azul, supresión de fallos de conexión, formularios, plantas/etapas, centro de alertas, invernaderos, simulador adaptativo, Informe de Gestión HTML/CSV, logout CSRF, cabeceras HTTP y comando `mantenimiento_sistema`).*
 
 ### Anexo C. Catálogo de Evidencia Gráfica Incluida
 

@@ -1,7 +1,10 @@
 from datetime import timedelta
+import re
 
 from django import forms
 from django.contrib.auth.models import Group, User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from telemetria.models import Invernadero, Instalacion, Planta, ReglaAlerta, Sensor, SENSOR_CATALOGO
 
@@ -407,7 +410,11 @@ class UsuarioForm(forms.ModelForm):
         required=False,
         widget=forms.PasswordInput(attrs={'class': 'form-control', 'autocomplete': 'new-password'}),
         label='Contraseña',
-        help_text='Obligatoria al crear un usuario. Al editar, déjala vacía para mantener la actual.',
+        help_text=(
+            'Obligatoria al crear un usuario. Debe tener mínimo 12 caracteres e incluir '
+            'mayúscula, minúscula, número y símbolo (ej. !, @, #, $). '
+            'Al editar, déjala vacía para mantener la actual.'
+        ),
     )
     rol = forms.ChoiceField(
         choices=ROLES_WEB_CHOICES,
@@ -460,8 +467,24 @@ class UsuarioForm(forms.ModelForm):
         pwd = self.cleaned_data.get('password', '')
         if not self.instance.pk and not pwd:
             raise forms.ValidationError('Debes ingresar una contraseña para el nuevo usuario.')
-        if pwd and len(pwd) < 6:
-            raise forms.ValidationError('La contraseña debe tener al menos 6 caracteres.')
+        if pwd:
+            errores = []
+            if len(pwd) < 12:
+                errores.append('Debe tener al menos 12 caracteres.')
+            if not re.search(r'[A-Z]', pwd):
+                errores.append('Debe incluir al menos una letra mayúscula.')
+            if not re.search(r'[a-z]', pwd):
+                errores.append('Debe incluir al menos una letra minúscula.')
+            if not re.search(r'\d', pwd):
+                errores.append('Debe incluir al menos un dígito numérico.')
+            if not re.search(r'[^A-Za-z0-9\s]', pwd):
+                errores.append('Debe incluir al menos un símbolo o carácter especial (ej. !, @, #, $).')
+            if errores:
+                raise forms.ValidationError(errores)
+            try:
+                validate_password(pwd, user=self.instance if self.instance.pk else None)
+            except DjangoValidationError as exc:
+                raise forms.ValidationError(exc.messages)
         return pwd
 
     def save(self, commit=True):

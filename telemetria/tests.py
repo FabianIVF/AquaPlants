@@ -520,7 +520,7 @@ class UsuariosYAsignacionTestCase(TestCase):
             'first_name': 'Carlos',
             'last_name': 'Soto',
             'email': 'carlos@aquaplants.cl',
-            'password': 'ClaveSegura123',
+            'password': 'ClaveSegura123!',
             'rol': 'Encargado de cultivo',
             'instalaciones': [str(self.inst_a.pk)],
             'is_active': True,
@@ -541,6 +541,62 @@ class UsuariosYAsignacionTestCase(TestCase):
         self.assertEqual(self.client.get('/dashboard/usuarios/').status_code, 403)
         self.assertEqual(self.client.get(f'/dashboard/instalacion/{self.inst_a.pk}/').status_code, 200)
         self.assertEqual(self.client.get(f'/dashboard/instalacion/{self.inst_b.pk}/').status_code, 403)
+
+    def test_usuario_form_exige_politica_contrasena_robusta(self):
+        """UsuarioForm rechaza claves débiles (<12 chars, sin mayúscula, sin número o sin símbolo)."""
+        from dashboard.forms import UsuarioForm
+
+        base_data = {
+            'username': 'nuevo_operador',
+            'first_name': 'Ana',
+            'last_name': 'Rojas',
+            'email': 'ana@aquaplants.cl',
+            'rol': 'Supervisor',
+            'instalaciones': [str(self.inst_a.pk)],
+            'is_active': True,
+        }
+        claves_debiles = [
+            'Corta1!',          # < 12 caracteres
+            'todominuscula1!',  # sin mayúscula
+            'TODOMAYUSCULA1!',  # sin minúscula
+            'SinNumerosAqui!',  # sin número
+            'SinSimbolos2026',  # sin símbolo
+        ]
+        for clave in claves_debiles:
+            form = UsuarioForm(data={**base_data, 'password': clave})
+            self.assertFalse(form.is_valid(), f'Debió rechazar clave débil: {clave}')
+            self.assertIn('password', form.errors)
+
+        form_ok = UsuarioForm(data={**base_data, 'password': 'CultivoSeguro#2026'})
+        self.assertTrue(form_ok.is_valid(), form_ok.errors)
+
+    def test_sesion_expira_tras_15_minutos_de_inactividad(self):
+        """La sesión se cierra automáticamente tras >15 min sin actividad humana (polling /live/ no la renueva)."""
+        self.assertEqual(settings.SESSION_INACTIVITY_SECONDS, 900)
+        self.assertEqual(settings.SESSION_COOKIE_AGE, 900)
+        self.client.login(username='admin_web', password='Pass1234!')
+
+        # Simular última actividad humana hace 16 minutos
+        session = self.client.session
+        session['_ultima_actividad_ts'] = time.time() - 960
+        session.save()
+
+        # Polling automático /live/ no reactiva la sesión expirada y retorna 401
+        resp_live = self.client.get(f'/dashboard/instalacion/{self.inst_a.pk}/live/')
+        self.assertEqual(resp_live.status_code, 401)
+
+        # Nuevo acceso web confirma sesión cerrada y redirige al login
+        resp_dash = self.client.get('/dashboard/')
+        self.assertEqual(resp_dash.status_code, 302)
+        self.assertIn('/dashboard/login/', resp_dash.url)
+
+        # Expiración directa al navegar una vista web redirige con aviso al usuario
+        self.client.login(username='admin_web', password='Pass1234!')
+        session = self.client.session
+        session['_ultima_actividad_ts'] = time.time() - 960
+        session.save()
+        resp_exp = self.client.get('/dashboard/', follow=True)
+        self.assertContains(resp_exp, '15 minutos de inactividad')
 
 
 class PlantasYAnaliticaTestCase(TestCase):

@@ -61,7 +61,7 @@ El sistema está diseñado bajo una arquitectura modular desacoplada:
   - **Dispositivo IoT (`iot_device`):** Cuenta de servicio con permiso de inserción (`add_medicion`) y lectura de inventario (`view_sensor`, `view_instalacion`) vía API REST.
 * **Seguridad Endurecida (OWASP / CSRF / WCAG):**
   - Aislamiento por `instalaciones_asignadas` tanto en vistas web como en todos los ViewSets de `/api/` (`_acceso_global_api`).
-  - Cabeceras HTTP seguras (`X_FRAME_OPTIONS='DENY'`, `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY`), cookies `HttpOnly` / `SameSite`, logout protegido exclusivamente vía `POST` con token CSRF y logging estructurado.
+  - Cabeceras HTTP seguras (`X_FRAME_OPTIONS='DENY'`, `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY`), cookies `HttpOnly` / `SameSite`, logout protegido exclusivamente vía `POST` con token CSRF, política de contraseñas robustas (`>= 12` caracteres con mayúscula, minúscula, número y símbolo), expiración automática tras 15 minutos de inactividad (`InactividadSesionMiddleware`) y logging estructurado.
 * **Informe de Gestión Integrado y Soporte de Mantención:**
   - Generación y visualización en `/dashboard/informe-gestion/` con KPIs ejecutivos, gráficos Chart.js, exportación CSV UTF-8 y vista imprimible/PDF.
   - Comando `python manage.py mantenimiento_sistema` para diagnóstico de integridad SQLite (`PRAGMA integrity_check`), respaldo JSON y depuración controlada de mediciones antiguas.
@@ -212,10 +212,10 @@ python manage.py test -v 2
 ```
 
 ### Resumen del Reporte Oficial (Evaluación 4):
-* **Total de Pruebas:** 52 (`python manage.py test telemetria -v 2`)
+* **Total de Pruebas:** 54 (`python manage.py test telemetria -v 2`)
 * **Fallos (Failures):** 0
 * **Errores (Errors):** 0
-* **Tiempo de Ejecución:** 46.714s
+* **Tiempo de Ejecución:** 49.933s
 * **Tasa de Éxito:** **100% OK**
 
 ---
