@@ -8,9 +8,9 @@
 | Campo | Detalle |
 | :--- | :--- |
 | **Institución** | Instituto Profesional INACAP |
-| **Carrera** | Ingeniería en Informática |
+| **Carrera** | Analista Programador |
 | **Evaluación** | Evaluación 4 — Unidad 4 (Sumativa): Entrega Final, Plan de Mantención, Presentación y Defensa |
-| **Docente** | Armin (Evaluador de Proyecto Integrado) |
+| **Docente** | Armin Vladimir Brun Ruth |
 | **Nombre del Proyecto** | **AquaPlants** — Plataforma IoT de Telemetría y Gestión de Cultivos Hidropónicos |
 | **Integrantes del Grupo** | Fabian Vidal · Pablo Cabezas |
 | **Repositorio Oficial** | https://github.com/FabianIVF/AquaPlants (`rama master`) |
@@ -77,7 +77,7 @@ El repositorio consta de **29 archivos Python** propios (`5,067` líneas de cód
   - Índice compuesto `models.Index(fields=['sensor', '-timestamp'])` + `db_index=True` en `Medicion.timestamp`, acelerando la extracción de las últimas 20 lecturas por sensor en `/live/` y la consulta del estado más reciente en `/historial/`.
   - Uso sistemático de `select_related(...)`, `prefetch_related(...)` y agregaciones `Count(..., filter=Q(...))` en vistas, API REST e `Informe de Gestión` para eliminar el problema N+1.
 
-- **Figura 1 (`capturas/01_login_aquaplants.png`):** Pantalla de autenticación en producción (`fabianvidal.pythonanywhere.com/dashboard/login/`), con diseño dividido, identidad visual AquaPlants y formulario protegido con CSRF.
+- **Figura 1 (`capturas/01_login_aquaplants.png`):** Pantalla de autenticación en producción (`fabianvidal.pythonanywhere.com/dashboard/login/`), con diseño dividido, resumen informativo de la plataforma (telemetría continua, alertas e informes y acceso por roles) y formulario protegido con CSRF.
 - **Figura 2 (`capturas/02_monitor_general_pc.png`):** Monitor general en producción mostrando `InvernaderoAlfa` e `InvernaderoBeta` con sus torres, estado agregado (`Crítico`/`Atención`), KPIs superiores y filtros rápidos.
 - **Figura 3 (`capturas/09_vista_movil_responsive.png`):** Vista responsive real desde teléfono móvil (`357×760 px`), con barra superior de dos filas, KPIs en grilla de dos columnas y botones táctiles sin desborde horizontal.
 
