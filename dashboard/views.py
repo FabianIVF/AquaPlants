@@ -1,17 +1,19 @@
 import csv
 from datetime import timedelta
+import uuid
 
 from django.contrib import messages
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from telemetria.models import AlertaGenerada, Instalacion, Invernadero, Medicion, Planta, ReglaAlerta, Sensor
 from .analytics import ESTADO_META, resumen_planta, resumen_sensores
@@ -29,6 +31,34 @@ def _es_admin(user):
 def _requiere_admin(user):
     if not (_es_admin(user) or user.has_perm('auth.view_user')):
         raise PermissionDenied
+
+
+def _uuid_valido(valor):
+    try:
+        uuid.UUID(str(valor))
+        return True
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def _next_seguro(request, default='lista_alertas'):
+    destino = request.POST.get('next') or request.GET.get('next')
+    if destino and url_has_allowed_host_and_scheme(
+        destino,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return destino
+    return default
+
+
+def _es_usuario_protegido(actor, objetivo):
+    """Impide que no-superusuarios alteren superusuarios o que el CRUD web rompa la cuenta IoT."""
+    if objetivo.is_superuser and not actor.is_superuser:
+        return True
+    if objetivo.groups.filter(name='Dispositivo IoT').exists():
+        return True
+    return False
 
 
 def _instalaciones_autorizadas(user):
@@ -86,6 +116,8 @@ def _estado_agregado_grupo(tarjetas):
 
 
 def _obtener_instalacion_autorizada(user, instalacion_id):
+    if not _uuid_valido(instalacion_id):
+        raise Http404("Instalación no encontrada.")
     instalacion = get_object_or_404(Instalacion, pk=instalacion_id)
     if not _es_admin(user) and not instalacion.encargados.filter(pk=user.pk).exists():
         raise PermissionDenied
@@ -155,19 +187,18 @@ def user_login(request):
     if request.user.is_authenticated:
         return redirect('inicio_dashboard')
 
+    next_url = _next_seguro(request, '')
     if request.method == 'POST':
         form = AuthenticationForm(request, data=request.POST)
         if form.is_valid():
-            usuario = form.cleaned_data.get('username')
-            contrasena = form.cleaned_data.get('password')
-            user = authenticate(username=usuario, password=contrasena)
+            user = form.get_user()
             if user is not None:
                 login(request, user)
-                return redirect('inicio_dashboard')
+                return redirect(next_url or 'inicio_dashboard')
     else:
         form = AuthenticationForm()
 
-    return render(request, 'dashboard/login.html', {'form': form})
+    return render(request, 'dashboard/login.html', {'form': form, 'next': next_url})
 
 
 @login_required(login_url='login')
@@ -358,7 +389,7 @@ def crear_instalacion(request):
             return redirect('inicio_dashboard')
     else:
         inv_pre = request.GET.get('invernadero')
-        initial = {'invernadero': inv_pre} if inv_pre else None
+        initial = {'invernadero': inv_pre} if inv_pre and _uuid_valido(inv_pre) else None
         form = InstalacionForm(initial=initial)
 
     contexto = {
@@ -716,7 +747,8 @@ def lista_usuarios(request):
     num_supervisores = 0
     num_activos = 0
     for u in usuarios:
-        rol = u.groups.first().name if u.groups.exists() else ('Superusuario' if u.is_superuser else 'Sin rol')
+        grupos = list(u.groups.all())
+        rol = grupos[0].name if grupos else ('Superusuario' if u.is_superuser else 'Sin rol')
         if rol == 'Administrador' or u.is_superuser:
             num_admins += 1
         elif rol == 'Encargado de cultivo':
@@ -725,10 +757,12 @@ def lista_usuarios(request):
             num_supervisores += 1
         if u.is_active:
             num_activos += 1
+        es_iot = any(g.name == 'Dispositivo IoT' for g in grupos)
         filas.append({
             'obj': u,
             'rol': rol,
             'instalaciones': list(u.instalaciones_asignadas.all()),
+            'protegido': (u.is_superuser and not request.user.is_superuser) or es_iot,
         })
 
     contexto = {
@@ -768,14 +802,18 @@ def crear_usuario(request):
 def editar_usuario(request, user_id):
     _requiere_admin(request.user)
     usuario_obj = get_object_or_404(User, pk=user_id)
+    if _es_usuario_protegido(request.user, usuario_obj):
+        raise PermissionDenied
     if request.method == 'POST':
-        form = UsuarioForm(request.POST, instance=usuario_obj)
+        form = UsuarioForm(request.POST, instance=usuario_obj, editor=request.user)
         if form.is_valid():
-            form.save()
+            actualizado = form.save()
+            if actualizado.pk == request.user.pk and form.cleaned_data.get('password'):
+                update_session_auth_hash(request, actualizado)
             messages.success(request, f'Usuario "{usuario_obj.username}" actualizado con éxito.')
             return redirect('lista_usuarios')
     else:
-        form = UsuarioForm(instance=usuario_obj)
+        form = UsuarioForm(instance=usuario_obj, editor=request.user)
 
     contexto = {
         'form': form,
@@ -790,6 +828,8 @@ def editar_usuario(request, user_id):
 def eliminar_usuario(request, user_id):
     _requiere_admin(request.user)
     usuario_obj = get_object_or_404(User, pk=user_id)
+    if _es_usuario_protegido(request.user, usuario_obj):
+        raise PermissionDenied
     if usuario_obj.pk == request.user.pk:
         messages.error(request, 'No puedes eliminar tu propia cuenta mientras tienes la sesión abierta.')
         return redirect('lista_usuarios')
@@ -878,7 +918,10 @@ def lista_alertas(request, instalacion_id=None):
         alertas_qs = alertas_qs.filter(mensaje__icontains='AZUL')
 
     if not instalacion and filtro_inst:
-        alertas_qs = alertas_qs.filter(regla__sensor__instalacion_id=filtro_inst)
+        if _uuid_valido(filtro_inst):
+            alertas_qs = alertas_qs.filter(regla__sensor__instalacion_id=filtro_inst)
+        else:
+            alertas_qs = alertas_qs.none()
 
     if busqueda:
         alertas_qs = alertas_qs.filter(
@@ -952,7 +995,7 @@ def toggle_alerta_leida(request, alerta_id):
         alerta.save(update_fields=['leida'])
         estado_txt = 'leída' if alerta.leida else 'pendiente'
         messages.success(request, f'Alerta marcada como {estado_txt}.')
-    return redirect(request.POST.get('next') or 'lista_alertas')
+    return redirect(_next_seguro(request, 'lista_alertas'))
 
 
 @login_required(login_url='login')
@@ -968,7 +1011,7 @@ def marcar_todas_alertas_leidas(request):
             qs = AlertaGenerada.objects.filter(regla__sensor__instalacion__in=instalaciones, leida=False)
         cantidad = qs.update(leida=True)
         messages.success(request, f'{cantidad} alerta(s) marcadas como leídas.')
-    return redirect(request.POST.get('next') or 'lista_alertas')
+    return redirect(_next_seguro(request, 'lista_alertas'))
 
 
 @login_required(login_url='login')
@@ -979,7 +1022,7 @@ def eliminar_alerta(request, alerta_id):
     if request.method == 'POST':
         alerta.delete()
         messages.success(request, 'Alerta eliminada del registro.')
-    return redirect(request.POST.get('next') or 'lista_alertas')
+    return redirect(_next_seguro(request, 'lista_alertas'))
 
 
 # ============================================================

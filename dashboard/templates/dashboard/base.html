@@ -660,7 +660,7 @@
                 {% for message in messages %}
                 <div class="ap-alert ap-alert-{{ message.tags|default:'success' }}" role="alert">
                     <span>{{ message }}</span>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                    <button type="button" class="btn-close" aria-label="Cerrar" onclick="const el = this.closest('.ap-alert'); if (el) el.remove();"></button>
                 </div>
                 {% endfor %}
             {% endif %}

@@ -1,8 +1,11 @@
+import uuid
+
 from rest_framework import viewsets, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, DjangoModelPermissions
 from .models import Invernadero, Instalacion, Planta, Sensor, Medicion, ReglaAlerta, AlertaGenerada
 from .serializers import (
+    acceso_global_api,
     InvernaderoSerializer,
     InstalacionSerializer,
     PlantaSerializer,
@@ -11,13 +14,16 @@ from .serializers import (
 )
 
 
-def _acceso_global_api(user):
-    """Permite inventario global a Administradores y cuentas de servicio IoT."""
-    return (
-        user.is_superuser
-        or user.groups.filter(name__in=['Administrador', 'Dispositivo IoT']).exists()
-        or user.has_perm('telemetria.add_medicion')
-    )
+_acceso_global_api = acceso_global_api
+
+
+def _uuid_valido(valor):
+    """Devuelve True si el filtro recibido por query string es un UUID válido (evita errores 500)."""
+    try:
+        uuid.UUID(str(valor))
+        return True
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 
 class InvernaderoViewSet(viewsets.ModelViewSet):
@@ -57,6 +63,8 @@ class PlantaViewSet(viewsets.ModelViewSet):
         instalacion = self.request.query_params.get('instalacion')
         activa = self.request.query_params.get('activa')
         if instalacion:
+            if not _uuid_valido(instalacion):
+                return qs.none()
             qs = qs.filter(instalacion_id=instalacion)
         if activa is not None:
             qs = qs.filter(activa=activa.lower() in ('true', '1', 'si'))
@@ -82,8 +90,12 @@ class SensorViewSet(viewsets.ModelViewSet):
         planta = self.request.query_params.get('planta')
         activo = self.request.query_params.get('activo')
         if instalacion:
+            if not _uuid_valido(instalacion):
+                return qs.none()
             qs = qs.filter(instalacion_id=instalacion)
         if planta:
+            if not _uuid_valido(planta):
+                return qs.none()
             qs = qs.filter(planta_id=planta)
         if activo is not None:
             qs = qs.filter(activo=activo.lower() in ('true', '1', 'si'))
@@ -95,6 +107,9 @@ class MedicionViewSet(viewsets.ModelViewSet):
     queryset = Medicion.objects.select_related('sensor__instalacion').order_by('-timestamp')
     serializer_class = MedicionSerializer
     permission_classes = [IsAuthenticated, DjangoModelPermissions]
+    # Integridad de telemetría: las mediciones solo se consultan o se registran;
+    # no se permite modificarlas ni borrarlas por API (PUT/PATCH/DELETE -> 405)
+    http_method_names = ['get', 'post', 'head', 'options']
 
     def get_queryset(self):
         qs = super().get_queryset()

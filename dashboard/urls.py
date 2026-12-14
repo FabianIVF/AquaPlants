@@ -10,7 +10,7 @@ urlpatterns = [
     path('alertas/marcar-todas/', views.marcar_todas_alertas_leidas, name='marcar_todas_alertas_leidas'),
     path('alertas/<int:alerta_id>/toggle/', views.toggle_alerta_leida, name='toggle_alerta_leida'),
     path('alertas/<int:alerta_id>/eliminar/', views.eliminar_alerta, name='eliminar_alerta'),
-    path('instalacion/<str:instalacion_id>/alertas/', views.lista_alertas, name='alertas_instalacion'),
+    path('instalacion/<uuid:instalacion_id>/alertas/', views.lista_alertas, name='alertas_instalacion'),
 
     # CRUD Usuarios y Asignación de Instalaciones (Solo Administrador)
     path('usuarios/', views.lista_usuarios, name='lista_usuarios'),
@@ -20,39 +20,43 @@ urlpatterns = [
 
     # CRUD Invernaderos (Agrupación física de torres/instalaciones)
     path('invernadero/crear/', views.crear_invernadero, name='crear_invernadero'),
-    path('invernadero/<str:invernadero_id>/editar/', views.editar_invernadero, name='editar_invernadero'),
-    path('invernadero/<str:invernadero_id>/eliminar/', views.eliminar_invernadero, name='eliminar_invernadero'),
+    path('invernadero/<uuid:invernadero_id>/editar/', views.editar_invernadero, name='editar_invernadero'),
+    path('invernadero/<uuid:invernadero_id>/eliminar/', views.eliminar_invernadero, name='eliminar_invernadero'),
 
     # CRUD Instalaciones
     path('instalacion/crear/', views.crear_instalacion, name='crear_instalacion'),
-    path('instalacion/<str:instalacion_id>/', views.detalle_instalacion, name='detalle_instalacion'),
-    path('instalacion/<str:instalacion_id>/editar/', views.editar_instalacion, name='editar_instalacion'),
-    path('instalacion/<str:instalacion_id>/eliminar/', views.eliminar_instalacion, name='eliminar_instalacion'),
+    path('instalacion/<uuid:instalacion_id>/', views.detalle_instalacion, name='detalle_instalacion'),
+    path('instalacion/<uuid:instalacion_id>/editar/', views.editar_instalacion, name='editar_instalacion'),
+    path('instalacion/<uuid:instalacion_id>/eliminar/', views.eliminar_instalacion, name='eliminar_instalacion'),
 
     # Plantas por Instalación (CRUD + Telemetría en vivo individual)
-    path('instalacion/<str:instalacion_id>/plantas/', views.lista_plantas, name='lista_plantas'),
-    path('instalacion/<str:instalacion_id>/plantas/crear/', views.crear_planta, name='crear_planta'),
-    path('instalacion/<str:instalacion_id>/plantas/<str:planta_id>/', views.detalle_planta, name='detalle_planta'),
+    path('instalacion/<uuid:instalacion_id>/plantas/', views.lista_plantas, name='lista_plantas'),
+    path('instalacion/<uuid:instalacion_id>/plantas/crear/', views.crear_planta, name='crear_planta'),
+    path('instalacion/<uuid:instalacion_id>/plantas/<uuid:planta_id>/', views.detalle_planta, name='detalle_planta'),
     path(
-        'instalacion/<str:instalacion_id>/plantas/<str:planta_id>/live/',
+        'instalacion/<uuid:instalacion_id>/plantas/<uuid:planta_id>/live/',
         views.api_planta_live,
         name='api_planta_live',
     ),
-    path('instalacion/<str:instalacion_id>/plantas/<str:planta_id>/editar/', views.editar_planta, name='editar_planta'),
     path(
-        'instalacion/<str:instalacion_id>/plantas/<str:planta_id>/eliminar/',
+        'instalacion/<uuid:instalacion_id>/plantas/<uuid:planta_id>/editar/',
+        views.editar_planta,
+        name='editar_planta',
+    ),
+    path(
+        'instalacion/<uuid:instalacion_id>/plantas/<uuid:planta_id>/eliminar/',
         views.eliminar_planta,
         name='eliminar_planta',
     ),
 
     # CRUD Reglas de Alerta
-    path('instalacion/<str:instalacion_id>/regla/crear/', views.crear_regla, name='crear_regla'),
+    path('instalacion/<uuid:instalacion_id>/regla/crear/', views.crear_regla, name='crear_regla'),
     path('regla/<int:regla_id>/editar/', views.editar_regla, name='editar_regla'),
     path('regla/<int:regla_id>/eliminar/', views.eliminar_regla, name='eliminar_regla'),
 
     # API Live e Historial
-    path('instalacion/<str:instalacion_id>/live/', views.api_telemetria_live, name='api_telemetria_live'),
-    path('instalacion/<str:instalacion_id>/historial/', views.historial_instalacion, name='historial_instalacion'),
+    path('instalacion/<uuid:instalacion_id>/live/', views.api_telemetria_live, name='api_telemetria_live'),
+    path('instalacion/<uuid:instalacion_id>/historial/', views.historial_instalacion, name='historial_instalacion'),
 
     # Informe de Gestión Integrado
     path('informe-gestion/', views.informe_gestion, name='informe_gestion'),

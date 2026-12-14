@@ -1263,3 +1263,167 @@ class MantenimientoYValidacionIntegralTestCase(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.context['kpis']['total_mediciones'], 250)
         self.assertLess(dt, 1.5)
+
+
+class HardeningSeguridadOWASPTestCase(APITestCase):
+    """
+    Pruebas de regresión de hardening OWASP, integridad API y resiliencia del cockpit:
+    aislamiento de escritura en plantas (BOLA), validación de UUIDs, inmutabilidad de
+    mediciones, protección contra open redirect, escalada vertical y manejo de sesión en vivo.
+    """
+    def setUp(self):
+        call_command('setup_roles', stdout=StringIO())
+        self.inst_propia = Instalacion.objects.create(nombre='Torre Propia', ubicacion='Nave 1')
+        self.inst_ajena = Instalacion.objects.create(nombre='Torre Ajena', ubicacion='Nave 2')
+        self.sensor = Sensor.objects.create(
+            instalacion=self.inst_propia, tipo='ph', modelo_hardware='Sonda pH', activo=True
+        )
+        self.regla = ReglaAlerta.objects.create(
+            sensor=self.sensor, limite_minimo=5.5, limite_maximo=6.5, activa=True
+        )
+        self.medicion = Medicion.objects.create(sensor=self.sensor, valor=7.20, estado_conexion=True)
+        self.alerta = AlertaGenerada.objects.create(
+            regla=self.regla, medicion=self.medicion, mensaje='¡ALERTA ROJA! pH ALTO: 7.20 pH'
+        )
+        self.planta_propia = Planta.objects.create(
+            instalacion=self.inst_propia, codigo='P-PROP-1', especie='rucula'
+        )
+
+        self.superuser = User.objects.create_superuser('root_hard', 'root@aquaplants.cl', 'RootPass#2026!')
+        self.admin = User.objects.create_user(username='adm_hard', password='AdminPass#2026!')
+        self.admin.groups.add(Group.objects.get(name='Administrador'))
+
+        self.encargado = User.objects.create_user(username='enc_hard', password='EncarPass#2026!')
+        self.encargado.groups.add(Group.objects.get(name='Encargado de cultivo'))
+        self.inst_propia.encargados.add(self.encargado)
+
+    def test_api_encargado_no_crea_ni_mueve_planta_a_instalacion_ajena(self):
+        """Encargado autenticado recibe 403 al crear o mover una planta hacia una torre ajena (BOLA)."""
+        self.client.force_authenticate(user=self.encargado)
+        resp_post_ajena = self.client.post('/api/plantas/', {
+            'instalacion': str(self.inst_ajena.pk),
+            'codigo': 'P-HACK-1',
+            'especie': 'rucula',
+        }, format='json')
+        self.assertEqual(resp_post_ajena.status_code, status.HTTP_403_FORBIDDEN)
+
+        resp_patch_ajena = self.client.patch(f'/api/plantas/{self.planta_propia.pk}/', {
+            'instalacion': str(self.inst_ajena.pk),
+        }, format='json')
+        self.assertEqual(resp_patch_ajena.status_code, status.HTTP_403_FORBIDDEN)
+
+        resp_post_propia = self.client.post('/api/plantas/', {
+            'instalacion': str(self.inst_propia.pk),
+            'codigo': 'P-PROP-2',
+            'especie': 'rucula',
+        }, format='json')
+        self.assertEqual(resp_post_propia.status_code, status.HTTP_201_CREATED)
+
+    def test_uuids_malformados_en_rutas_y_filtros_sin_error_500(self):
+        """Rutas y filtros con UUIDs inválidos responden 404 o vacío controlado sin error 500."""
+        web = Client()
+        web.force_login(self.admin)
+        for ruta in [
+            '/dashboard/instalacion/abc/',
+            '/dashboard/instalacion/abc/live/',
+            f'/dashboard/instalacion/{self.inst_propia.pk}/plantas/xyz/',
+        ]:
+            self.assertEqual(web.get(ruta).status_code, 404, f'Debió responder 404 en {ruta}')
+
+        resp_al = web.get('/dashboard/alertas/?instalacion=abc')
+        self.assertEqual(resp_al.status_code, 200)
+        self.assertEqual(resp_al.context['alertas'], [])
+
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(self.client.get('/api/plantas/?instalacion=abc').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get('/api/plantas/?instalacion=abc').data, [])
+        self.assertEqual(self.client.get('/api/sensores/?planta=abc').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get('/api/sensores/?planta=abc').data, [])
+
+    def test_mediciones_inmutables_en_api_rest(self):
+        """PUT, PATCH y DELETE sobre /api/mediciones/ responden 405 Method Not Allowed."""
+        self.client.force_authenticate(user=self.admin)
+        url = f'/api/mediciones/{self.medicion.pk}/'
+        self.assertEqual(
+            self.client.patch(url, {'valor': '1.00'}, format='json').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.client.put(
+                url,
+                {'sensor': str(self.sensor.pk), 'valor': '1.00', 'estado_conexion': True},
+                format='json',
+            ).status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(self.client.delete(url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertTrue(Medicion.objects.filter(pk=self.medicion.pk).exists())
+
+    def test_redireccion_abierta_bloqueada_y_login_respeta_next_local(self):
+        """Se bloquean redirecciones externas en alertas/login y se conserva ?next= local seguro."""
+        web = Client()
+        web.force_login(self.encargado)
+        resp_ext = web.post(
+            f'/dashboard/alertas/{self.alerta.pk}/toggle/',
+            {'next': 'https://evil.example.com/phish'},
+        )
+        self.assertEqual(resp_ext.status_code, 302)
+        self.assertEqual(resp_ext['Location'], '/dashboard/alertas/')
+
+        resp_loc = web.post(
+            f'/dashboard/alertas/{self.alerta.pk}/toggle/',
+            {'next': '/dashboard/alertas/?estado=pendientes'},
+        )
+        self.assertEqual(resp_loc.status_code, 302)
+        self.assertEqual(resp_loc['Location'], '/dashboard/alertas/?estado=pendientes')
+
+        anon = Client()
+        resp_login_ext = anon.post(
+            '/dashboard/login/?next=https://evil.example.com/phish',
+            {'username': 'enc_hard', 'password': 'EncarPass#2026!'},
+        )
+        self.assertEqual(resp_login_ext['Location'], '/dashboard/')
+
+        anon2 = Client()
+        resp_login_loc = anon2.post(
+            f'/dashboard/login/?next=/dashboard/instalacion/{self.inst_propia.pk}/',
+            {'username': 'enc_hard', 'password': 'EncarPass#2026!'},
+        )
+        self.assertEqual(resp_login_loc['Location'], f'/dashboard/instalacion/{self.inst_propia.pk}/')
+
+    def test_admin_no_modifica_superusuario_ni_iot_ni_se_autodegrada(self):
+        """Admin no-superusuario no altera superusuarios ni iot_device y no puede desactivarse/degradarse."""
+        web = Client()
+        web.force_login(self.admin)
+
+        self.assertEqual(web.get(f'/dashboard/usuarios/{self.superuser.pk}/editar/').status_code, 403)
+        self.assertEqual(web.post(f'/dashboard/usuarios/{self.superuser.pk}/eliminar/').status_code, 403)
+
+        iot_user = User.objects.get(username='iot_device')
+        self.assertEqual(web.get(f'/dashboard/usuarios/{iot_user.pk}/editar/').status_code, 403)
+        self.assertEqual(web.post(f'/dashboard/usuarios/{iot_user.pk}/eliminar/').status_code, 403)
+
+        resp_self = web.post(f'/dashboard/usuarios/{self.admin.pk}/editar/', {
+            'username': 'adm_hard',
+            'first_name': 'Admin',
+            'last_name': 'Test',
+            'email': 'adm@aquaplants.cl',
+            'is_active': '',
+            'rol': 'Supervisor',
+            'password': '',
+        })
+        self.assertEqual(resp_self.status_code, 200)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
+        self.assertTrue(self.admin.groups.filter(name='Administrador').exists())
+
+    def test_cockpit_live_incluye_manejo_expiracion_y_chartjs_fijado(self):
+        """El cockpit fija versión de Chart.js, detecta expiración 401/redirect y corrige cierre de flash."""
+        web = Client()
+        web.force_login(self.admin)
+        resp = web.get(f'/dashboard/instalacion/{self.inst_propia.pk}/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'chart.js@4.4.3/dist/chart.umd.min.js')
+        self.assertContains(resp, 'manejarSesionExpirada')
+        self.assertNotContains(resp, 'data-bs-dismiss="alert"')
+

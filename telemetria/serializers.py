@@ -1,5 +1,15 @@
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from .models import Invernadero, Instalacion, Planta, Sensor, Medicion
+
+
+def acceso_global_api(user):
+    """Permite inventario global a Administradores y cuentas de servicio IoT."""
+    return (
+        user.is_superuser
+        or user.groups.filter(name__in=['Administrador', 'Dispositivo IoT']).exists()
+        or user.has_perm('telemetria.add_medicion')
+    )
 
 
 class InvernaderoSerializer(serializers.ModelSerializer):
@@ -28,6 +38,17 @@ class PlantaSerializer(serializers.ModelSerializer):
             'variedad', 'posicion', 'fecha_siembra', 'etapa', 'activa', 'notas',
         ]
         read_only_fields = ['id']
+
+    def validate_instalacion(self, instalacion):
+        # Aislamiento RBAC en escritura: un Encargado solo puede crear o mover
+        # plantas dentro de las instalaciones que tiene asignadas (evita BOLA)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated or acceso_global_api(user):
+            return instalacion
+        if not instalacion.encargados.filter(pk=user.pk).exists():
+            raise PermissionDenied('No tienes autorización sobre la instalación indicada.')
+        return instalacion
 
 
 class SensorSerializer(serializers.ModelSerializer):

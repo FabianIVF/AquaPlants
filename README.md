@@ -212,10 +212,10 @@ python manage.py test -v 2
 ```
 
 ### Resumen del Reporte Oficial (Evaluación 4):
-* **Total de Pruebas:** 54 (`python manage.py test telemetria -v 2`)
+* **Total de Pruebas:** 60 (`python manage.py test telemetria -v 2`)
 * **Fallos (Failures):** 0
 * **Errores (Errors):** 0
-* **Tiempo de Ejecución:** 49.933s
+* **Tiempo de Ejecución:** 60.181s
 * **Tasa de Éxito:** **100% OK**
 
 ---

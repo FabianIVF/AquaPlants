@@ -119,6 +119,9 @@
                             {% endif %}
                         </td>
                         <td class="text-end td-actions" style="white-space:nowrap;">
+                            {% if f.protegido %}
+                            <span class="t-muted" style="font-size:0.75rem;">Cuenta protegida</span>
+                            {% else %}
                             <a href="{% url 'editar_usuario' f.obj.pk %}" class="btn btn-ghost btn-sm me-1" title="Editar usuario">
                                 <i class="bi bi-pencil"></i>Editar
                             </a>
@@ -126,6 +129,7 @@
                             <a href="{% url 'eliminar_usuario' f.obj.pk %}" class="btn btn-ghost-danger btn-sm" title="Eliminar usuario">
                                 <i class="bi bi-trash3 me-0"></i>
                             </a>
+                            {% endif %}
                             {% endif %}
                         </td>
                     </tr>

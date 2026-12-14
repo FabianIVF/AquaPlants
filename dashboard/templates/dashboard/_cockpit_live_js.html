@@ -1,6 +1,7 @@
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 const INTERVALO = 5000;
+const URL_LOGIN = "{% url 'login' %}";
 
 function escHtml(txt) {
     return String(txt ?? '').replace(/[&<>"']/g, ch => (
@@ -52,7 +53,11 @@ document.querySelectorAll('.sensor-tile[data-sensor]').forEach(tile => {
 let sensorActivo = Object.keys(sensorMeta)[0] || null;
 let datosSensoresCache = {};
 let enPausa = false;
+let enCurso = false;
+let sesionExpirada = false;
 let cuenta = INTERVALO / 1000;
+let timerCuenta = null;
+let timerLive = null;
 
 const pluginLimites = {
     id: 'limitesObjetivo',
@@ -88,7 +93,7 @@ const pluginLimites = {
 
 let chartPrincipal = null;
 const canvasPrincipal = document.getElementById('chart-principal');
-if (canvasPrincipal) {
+if (canvasPrincipal && typeof Chart !== 'undefined') {
     chartPrincipal = new Chart(canvasPrincipal.getContext('2d'), {
         type: 'line',
         data: {
@@ -132,6 +137,7 @@ if (canvasPrincipal) {
 
 const miniGraficos = {};
 function inicializarMiniGraficos() {
+    if (typeof Chart === 'undefined') return;
     document.querySelectorAll('canvas[id^="mini-chart-"]').forEach(canvas => {
         const tipo = canvas.id.replace('mini-chart-', '');
         if (miniGraficos[tipo]) return;
@@ -164,7 +170,7 @@ function inicializarMiniGraficos() {
 }
 
 function renderizarChartPrincipal() {
-    if (!chartPrincipal || !sensorActivo) return;
+    if (!sensorActivo) return;
     const meta = sensorMeta[sensorActivo] || { label: sensorActivo, unit: '', min: null, max: null };
     const col = COLORES[sensorActivo] || { borde: '#10b981', fondo: 'rgba(16,185,129,0.12)' };
     const meds = (datosSensoresCache[sensorActivo] && datosSensoresCache[sensorActivo].mediciones) || [];
@@ -181,6 +187,7 @@ function renderizarChartPrincipal() {
         }
     }
 
+    if (!chartPrincipal) return;
     chartPrincipal.data.labels = meds.map(m => m.timestamp);
     chartPrincipal.data.datasets[0].data = meds.map(m => m.valor);
     chartPrincipal.data.datasets[0].borderColor = col.borde;
@@ -311,9 +318,31 @@ function actualizarMiniGraficos() {
     }
 }
 
+function manejarSesionExpirada() {
+    if (sesionExpirada) return;
+    sesionExpirada = true;
+    enPausa = true;
+    if (timerCuenta) clearInterval(timerCuenta);
+    if (timerLive) clearInterval(timerLive);
+    const pill = document.getElementById('live-pill-estado');
+    if (pill) {
+        pill.className = 'status status-err num';
+        pill.textContent = 'Sesión expirada';
+    }
+    const nextUrl = encodeURIComponent(window.location.pathname + window.location.search);
+    window.location.href = `${URL_LOGIN}?next=${nextUrl}`;
+}
+
 async function fetchDatos() {
+    if (enCurso || sesionExpirada) return;
+    enCurso = true;
     try {
         const resp = await fetch(URL_LIVE, { credentials: 'same-origin' });
+        const ct = resp.headers.get('content-type') || '';
+        if (resp.status === 401 || resp.redirected || (resp.ok && !ct.includes('application/json'))) {
+            manejarSesionExpirada();
+            return;
+        }
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
 
@@ -350,6 +379,8 @@ async function fetchDatos() {
         }
     } catch (err) {
         console.warn('Error al obtener datos en vivo:', err);
+    } finally {
+        enCurso = false;
     }
 }
 
@@ -372,6 +403,7 @@ const btnToggleLive = document.getElementById('btn-toggle-live');
 const livePill = document.getElementById('live-pill-estado');
 if (btnToggleLive) {
     btnToggleLive.addEventListener('click', () => {
+        if (sesionExpirada) return;
         enPausa = !enPausa;
         btnToggleLive.innerHTML = enPausa
             ? '<i class="bi bi-play-fill me-0"></i>'
@@ -389,6 +421,7 @@ if (btnToggleLive) {
 const btnRefreshNow = document.getElementById('btn-refresh-now');
 if (btnRefreshNow) {
     btnRefreshNow.addEventListener('click', () => {
+        if (sesionExpirada) return;
         cuenta = INTERVALO / 1000;
         const segActual = document.getElementById('segundos-restantes');
         if (segActual) segActual.textContent = cuenta;
@@ -396,8 +429,8 @@ if (btnRefreshNow) {
     });
 }
 
-setInterval(() => {
-    if (enPausa) return;
+timerCuenta = setInterval(() => {
+    if (enPausa || sesionExpirada || document.hidden) return;
     cuenta -= 1;
     const segActual = document.getElementById('segundos-restantes');
     if (segActual) segActual.textContent = cuenta > 0 ? cuenta : (INTERVALO / 1000);
@@ -406,7 +439,16 @@ setInterval(() => {
 
 renderizarChartPrincipal();
 fetchDatos();
-setInterval(() => {
-    if (!enPausa) fetchDatos();
+timerLive = setInterval(() => {
+    if (!enPausa && !sesionExpirada && !document.hidden) fetchDatos();
 }, INTERVALO);
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !enPausa && !sesionExpirada) {
+        cuenta = INTERVALO / 1000;
+        const segActual = document.getElementById('segundos-restantes');
+        if (segActual) segActual.textContent = cuenta;
+        fetchDatos();
+    }
+});
 </script>

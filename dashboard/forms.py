@@ -83,7 +83,8 @@ class InstalacionForm(forms.ModelForm):
             }),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, editor=None, **kwargs):
+        self.editor = editor
         super().__init__(*args, **kwargs)
         self.fields['invernadero'].required = False
         self.fields['invernadero'].empty_label = "--- Sin invernadero asignado (independiente) ---"
@@ -447,7 +448,8 @@ class UsuarioForm(forms.ModelForm):
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, editor=None, **kwargs):
+        self.editor = editor
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.pk:
             grupo = self.instance.groups.filter(
@@ -486,6 +488,35 @@ class UsuarioForm(forms.ModelForm):
             except DjangoValidationError as exc:
                 raise forms.ValidationError(exc.messages)
         return pwd
+
+    def clean_is_active(self):
+        activo = self.cleaned_data.get('is_active')
+        if (
+            self.instance
+            and self.instance.pk
+            and self.editor is not None
+            and self.instance.pk == self.editor.pk
+            and not activo
+        ):
+            raise forms.ValidationError(
+                'No puedes desactivar tu propia cuenta mientras tienes la sesión abierta.'
+            )
+        return activo
+
+    def clean_rol(self):
+        rol = self.cleaned_data.get('rol')
+        if (
+            self.instance
+            and self.instance.pk
+            and self.editor is not None
+            and self.instance.pk == self.editor.pk
+        ):
+            rol_actual = self.initial.get('rol')
+            if rol_actual and rol != rol_actual:
+                raise forms.ValidationError(
+                    'No puedes cambiar tu propio rol mientras tienes la sesión abierta.'
+                )
+        return rol
 
     def save(self, commit=True):
         user = super().save(commit=False)
